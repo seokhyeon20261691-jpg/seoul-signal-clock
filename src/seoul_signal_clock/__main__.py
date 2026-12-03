@@ -5,6 +5,14 @@
     python -m seoul_signal_clock fetch-plans --out police_plan_rows.csv [--region L01]   (환경 변수 DATA_GO_KR_KEY)
     python -m seoul_signal_clock state    --plans police_plan_rows.csv --profiles profiles.json 신촌현대백화점 swPdsg [--at "2026-12-03 12:30"]
 
+    지난 날 기록(T Data 10382 하루치 zip)으로 교차로마다 시간표를 직접 만들기 (history.py):
+    python -m seoul_signal_clock history-extract signalPhaseTimeFusion_20261201.zip changes_20261201.jsonl
+    python -m seoul_signal_clock history-fit     changes_20261201.jsonl schedule.json
+    python -m seoul_signal_clock history-check   schedule.json changes_20261202.jsonl     (다음 날로 맞혀 보기)
+    python -m seoul_signal_clock history-combine combined.json changes_*.jsonl          (여러 날 → 평일·주말 시간표)
+    python -m seoul_signal_clock history-state   combined.json 1234 swPdsg [--at "2026-12-04 08:30"]
+    python -m seoul_signal_clock history-live    combined.json changes_20261202.jsonl  (한 시간마다 실시간 확인했다면)
+
 observations.jsonl 한 줄: {"itstNm": "교차로 이름", "rows": [C-ITS 응답 한 줄, ...]}
 """
 from __future__ import annotations
@@ -32,6 +40,60 @@ def read_observations(path):
     return out
 
 
+def _history(a) -> int:
+    from . import history
+    if a.cmd == "history-extract":
+        t0 = time.time()
+        midnight, ch = history.read_changes(
+            history.open_history_csv(a.source), limit_rows=a.limit,
+            progress=lambda n: print(f"{n:,}줄 {time.time() - t0:.0f}초", file=sys.stderr, flush=True))
+        history.save_changes(a.out, midnight, ch)
+        print(f"신호 {len(ch)}개 (교차로 {len({k[0] for k in ch})}곳) → {a.out}")
+    elif a.cmd == "history-fit":
+        _, ch = history.load_changes(a.changes)
+        schedule = history.fit_day(ch)
+        with open(a.out, "w", encoding="utf-8") as fo:
+            json.dump(schedule, fo)
+        print(f"신호 {len(ch)}개 가운데 {len(schedule)}개의 시간표 → {a.out}")
+    elif a.cmd == "history-combine":
+        by_kind: dict[str, list] = {"weekday": [], "weekend": []}
+        for path in a.changes:
+            midnight, ch = history.load_changes(path)
+            by_kind[history.day_type(midnight)].append(history.fit_day(ch))
+        out = {"days": len(a.changes), "schedules": {}}
+        for kind, days in by_kind.items():
+            if days:
+                out["schedules"][kind] = history.combine_days(days, min_days=a.min_days)
+                print(f"{kind}: {len(days)}일 → 신호 {len(out['schedules'][kind])}개")
+        with open(a.out, "w", encoding="utf-8") as fo:
+            json.dump(out, fo, separators=(",", ":"))
+    elif a.cmd == "history-state":
+        st = history.HistoryClock.load(a.schedule).state(a.itst, a.signal, a.at or time.time())
+        if st is None:
+            print("예측 불가")
+            return 1
+        print(f"{'초록' if st.green else '빨강'} {st.remain_sec:g}초 남음 ({st.plan_no}, 주기 {st.cycle}초)")
+    elif a.cmd == "history-live":
+        with open(a.schedule, encoding="utf-8") as fi:
+            data = json.load(fi)
+        midnight, ch = history.load_changes(a.changes)
+        schedules = data.get("schedules") or {"any": data.get("schedule", data)}
+        schedule = schedules.get(history.day_type(midnight), schedules.get("any", {}))
+        rep = history.live_check(schedule, ch)
+        for key, (ok, n) in rep.items():
+            print(f"  {key:12s} {n:>9,}개  ±2초 안 {ok / n if n else 0:.1%}")
+    else:
+        with open(a.schedule, encoding="utf-8") as fi:
+            schedule = json.load(fi)
+        _, ch = history.load_changes(a.changes)
+        rep = history.check(schedule, ch)
+        print(f"바뀌는 순간 {rep['events']}개 가운데 계산할 수 있던 것 {rep['covered']}개")
+        for tol, share in (rep["within"].items() if rep["covered"] else ()):
+            print(f"  ±{float(tol):g}초 안: {share:.1%} (무작위로 찍으면 {rep['random'][tol]:.1%})")
+        print(f"  신호 {rep['signals']}개 가운데 80% 넘게 ±2초 안: {rep['signals_mostly_right']}개")
+    return 0
+
+
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -55,7 +117,32 @@ def main(argv=None) -> int:
     g.add_argument("--out", required=True)
     g.add_argument("--key-env", default="DATA_GO_KR_KEY", help="인증키가 든 환경 변수 이름")
     g.add_argument("--region", default=None, help="지역 코드만 남기기 (서울 L01)")
+    he = sub.add_parser("history-extract", help="T Data 신호 이력 zip(또는 CSV) → 신호마다 초록 켜짐·꺼짐 시각 JSONL")
+    he.add_argument("source")
+    he.add_argument("out")
+    he.add_argument("--limit", type=int, default=None, help="앞의 이 줄만 읽기 (시험용)")
+    hf = sub.add_parser("history-fit", help="켜짐·꺼짐 시각 → 신호마다 시각대별 주기·위상·초록 (시간표 JSON)")
+    hf.add_argument("changes")
+    hf.add_argument("out")
+    hc = sub.add_parser("history-check", help="시간표로 다른 날의 켜짐·꺼짐 시각을 맞혀 본다")
+    hc.add_argument("schedule")
+    hc.add_argument("changes")
+    hm = sub.add_parser("history-combine", help="여러 날의 켜짐·꺼짐 시각 → 날마다 되풀이되는 것만 남긴 평일·주말 시간표")
+    hm.add_argument("out")
+    hm.add_argument("changes", nargs="+")
+    hm.add_argument("--min-days", type=int, default=2)
+    hs = sub.add_parser("history-state", help="합친 시간표로 그 시각의 신호 (교차로 번호로)")
+    hs.add_argument("schedule")
+    hs.add_argument("itst")
+    hs.add_argument("signal")
+    hs.add_argument("--at", default=None)
+    hl = sub.add_parser("history-live", help="한 시간마다 실시간으로 확인했다면 그 뒤를 얼마나 맞혔을지")
+    hl.add_argument("schedule")
+    hl.add_argument("changes")
     a = ap.parse_args(argv)
+
+    if a.cmd.startswith("history-"):
+        return _history(a)
 
     if a.cmd == "fetch-plans":
         from .fetch import fetch_plans

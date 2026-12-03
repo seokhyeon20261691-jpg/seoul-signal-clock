@@ -4,12 +4,30 @@
     clock = SignalClock.from_police_plans("police_plan_rows.csv")
     clock.calibrate(observations)            # C-ITS 응답 몇 개로 신호마다 한 번 맞춰 본다
     clock.state("신촌현대백화점", "swPdsg", at="2026-12-03 12:30")
+
+    # 경찰청 시간표 없이, 지난 날 기록(T Data 10382)으로 교차로마다 시간표를 직접 만든다
+    from seoul_signal_clock import history
+    _, changes = history.read_changes(history.open_history_csv("signalPhaseTimeFusion_20261201.zip"))
+    schedule = history.fit_day(changes)
+    history.predict(schedule, "1", "stPdsg", 9 * 3600)   # 09:00의 (초록인가, 남은 초)
+
+    # 두 시간표 + 실시간 확인을 한 시계로 (실시간은 받을 때마다 견주어 맞은 신호는 한동안 호출 없이 계산)
+    signals = Signals(history=HistoryClock.load("signal_history.json"), police=clock, names={"1234": "신촌현대백화점"})
+    signals.need_live("1234")            # 실시간으로 확인해야 하나
+    signals.learn("1234", cits_row)      # 받은 응답으로 시간표 계산이 맞는지 견준다
+    signals.state("1234", "swPdsg")      # State(..., source="history")
+    wait_on_arrival(lambda t: signals.state("1234", "swPdsg", t), at, length_m=20)   # 닿으면 기다릴 초
 """
 from .cits import Change, changes
 from .clock import Anchor, SignalClock, SignalProfile, State, day_and_second, to_epoch
+from . import history
+from .history import HistoryClock
+from .sources import Check, Signals
+from .wait import expected_wait, pedestrian_green, usable_green, wait_on_arrival
 from .fit import boundary_fit
 from .plans import Plan, PlanBook, normalize_name
 
-__all__ = ["Anchor", "Change", "Plan", "PlanBook", "SignalClock", "SignalProfile", "State",
-           "boundary_fit", "changes", "day_and_second", "normalize_name", "to_epoch"]
-__version__ = "0.1.0"
+__all__ = ["Anchor", "Change", "Check", "HistoryClock", "Plan", "PlanBook", "SignalClock", "SignalProfile", "Signals",
+           "State", "boundary_fit", "changes", "day_and_second", "expected_wait", "history", "normalize_name",
+           "pedestrian_green", "to_epoch", "usable_green", "wait_on_arrival"]
+__version__ = "0.2.0"

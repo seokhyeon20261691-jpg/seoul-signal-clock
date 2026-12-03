@@ -79,6 +79,7 @@ class SignalProfile:
     end: Anchor | None = None    # 초록이 꺼지는 자리
     samples: int = 0             # 맞춰 본 순간 수
     spread: float = 0.0          # 밀림 값이 흩어진 정도(초)
+    plan: str | None = None      # 맞춰 본 시간표의 내용(Plan.key). 다른 시간표가 도는 때는 예측 불가
 
     @property
     def usable(self) -> bool:
@@ -94,7 +95,7 @@ class SignalProfile:
     def from_dict(cls, d: dict) -> "SignalProfile":
         a = lambda x: Anchor(**x) if x else None  # noqa: E731
         return cls(d["intersection"], d["signal"], a(d.get("start")), a(d.get("end")),
-                   int(d.get("samples", 0)), float(d.get("spread", 0.0)))
+                   int(d.get("samples", 0)), float(d.get("spread", 0.0)), d.get("plan"))
 
 
 @dataclass(frozen=True)
@@ -105,6 +106,7 @@ class State:
     remain_sec: float   # 지금 색이 끝날 때까지
     cycle: int
     plan_no: str
+    source: str = "police"   # 무엇으로 계산했나: "police"(경찰청 시간표) · "history"(지난 날 기록)
 
 
 # ---------------------------------------------------------------- 시계
@@ -147,6 +149,8 @@ class SignalClock:
         plan = self.plan(name, at)
         if prof is None or not prof.usable or plan is None:
             return None
+        if prof.plan is not None and plan.key != prof.plan:
+            return None  # 맞춰 본 것과 다른 시간표(다른 시간대·요일)가 돌고 있다. 그 시간표에서의 자리는 모른다
         bs, be = plan.boundary_at(prof.start.ring, prof.start.index), plan.boundary_at(prof.end.ring, prof.end.index)
         if bs is None or be is None:
             return None  # 이 시간대 계획은 현시 수가 달라 그 경계가 없다
@@ -176,16 +180,19 @@ class SignalClock:
                 part = [c for c in chs if day_and_second(c.at)[0] == kind]
                 if part:
                     self.day_plans[(name, kind)] = self._best_plan(name, part)
-            anchors: dict[tuple[str, str], list[Anchor]] = defaultdict(list)
+            # 신호마다 (변화 종류, 시간표 내용, 자리). 시간대마다 시간표가 다르면 자리도 다르므로,
+            # 가장 많이 본 시간표 하나에서만 배우고 그 시간표를 기억한다
+            seen: dict[str, list[tuple[str, str, Anchor]]] = defaultdict(list)
             for c in chs:
                 plan = self.plan(name, c.at)
                 if plan is not None:
-                    anchors[(c.signal, c.kind)].append(nearest_anchor(plan, plan.position(day_and_second(c.at)[1])))
-            for signal in sorted({c.signal for c in chs}):
-                prof = SignalProfile(name, signal)
+                    seen[c.signal].append((c.kind, plan.key, nearest_anchor(plan, plan.position(day_and_second(c.at)[1]))))
+            for signal in sorted(seen):
+                key, _ = Counter(k for _, k, _ in seen[signal]).most_common(1)[0]
+                prof = SignalProfile(name, signal, plan=key)
                 spreads = []
                 for kind in ("green_start", "green_end"):
-                    got = anchors.get((signal, kind), [])
+                    got = [a for k, pk, a in seen[signal] if k == kind and pk == key]
                     if not got:
                         continue
                     (ring, index), _ = Counter((a.ring, a.index) for a in got).most_common(1)[0]
@@ -214,6 +221,8 @@ class SignalClock:
         waits = []
         for (n, _), prof in self.profiles.items():
             if n != normalize_name(name) or (prof.start is None) == (prof.end is None):
+                continue
+            if prof.plan is not None and prof.plan != plan.key:
                 continue
             known = prof.start or prof.end
             b = plan.boundary_at(known.ring, known.index)

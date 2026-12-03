@@ -203,3 +203,24 @@ def test_next_probe_catches_green_start_when_only_end_known():
     (prof,) = clock.calibrate(observations()[1:2])
     assert prof.start is None and prof.end is not None
     assert pos(clock.next_probe(NAME, E0)) == pytest.approx(2)
+
+
+def test_other_plan_time_is_unknown():
+    """낮 시간표로 맞춰 봤으면, 밤에 다른 시간표가 돌 때는 예측 불가. 내용이 같은 시간표면 시간대가 달라도 계산한다."""
+    two = PlanBook.from_rows([plan_row(), plan_row(hh="20", cycle=120, a=(50, 70), b=(40, 80))])
+    clock = SignalClock(two)
+    (prof,) = clock.calibrate(observations())
+    assert prof.plan == "100/10/40-60/30-70" and prof.usable
+    assert clock.state(NAME, "swPdsg", E0) is not None
+    assert clock.state(NAME, "swPdsg", to_epoch("2026-12-03 21:00:00")) is None
+    same = SignalClock(PlanBook.from_rows([plan_row(), plan_row(hh="20")]))
+    same.calibrate(observations())
+    assert same.state(NAME, "swPdsg", to_epoch("2026-12-03 21:00:00")) is not None
+
+
+def test_calibrate_learns_only_from_the_most_seen_plan():
+    two = PlanBook.from_rows([plan_row(), plan_row(hh="20", cycle=120, a=(50, 70), b=(40, 80))])
+    night = to_epoch("2026-12-03 21:00:00")
+    obs = observations() + [(NAME, cits_row(night, "stop-And-Remain", 17))]
+    (prof,) = SignalClock(two).calibrate(obs)
+    assert prof.plan == "100/10/40-60/30-70" and prof.usable and prof.samples == 4

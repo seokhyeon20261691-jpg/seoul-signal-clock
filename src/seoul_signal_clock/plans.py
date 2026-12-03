@@ -50,6 +50,11 @@ class Plan:
         """자정부터 센 초 → 주기 안의 위치(0 이상 cycle 미만)."""
         return (sec_of_day - self.offset) % self.cycle
 
+    @property
+    def key(self) -> str:
+        """시간표의 내용(주기/오프셋/A 링/B 링). 시간대가 달라도 내용이 같으면 같은 값이다."""
+        return f"{self.cycle}/{self.offset}/{'-'.join(map(str, self.a_ring))}/{'-'.join(map(str, self.b_ring))}"
+
     def boundaries(self) -> list[tuple[str, int, float]]:
         """현시가 바뀌는 자리들. (링, 번호, 주기 안의 위치) — 번호 0은 주기의 시작(위치 0)이다.
 
