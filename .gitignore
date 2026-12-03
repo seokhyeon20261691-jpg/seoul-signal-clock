@@ -1,0 +1,11 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+.env
+# 받은 시간표·실시간 응답은 저장소에 넣지 않는다 (data.go.kr·T Data 이용 조건)
+data/
+*.jsonl
+police_plan_rows.csv

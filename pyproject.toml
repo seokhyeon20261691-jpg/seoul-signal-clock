@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seoul-signal-clock"
+version = "0.1.0"
+description = "경찰청 신호 시간표 + 시계로 서울 교차로의 지금 신호(초록·빨강, 남은 초)를 계산한다"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Seokhyeon Park" }]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["traffic-signal", "seoul", "crosswalk", "c-its", "signal-timing"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Natural Language :: Korean",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+seoul-signal-clock = "seoul_signal_clock.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
