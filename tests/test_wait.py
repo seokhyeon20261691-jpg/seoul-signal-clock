@@ -1,6 +1,6 @@
 import pytest
 
-from seoul_signal_clock import State, expected_wait, pedestrian_green, usable_green, wait_on_arrival
+from seoul_crosswalk_signal import State, expected_wait, pedestrian_green, usable_green, wait_on_arrival
 
 
 def test_pedestrian_green_is_seven_seconds_plus_one_second_per_metre():

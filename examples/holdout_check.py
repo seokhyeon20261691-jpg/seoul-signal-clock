@@ -12,9 +12,9 @@ import json
 import statistics
 import sys
 
-from seoul_signal_clock import SignalClock, changes, day_and_second
-from seoul_signal_clock.clock import _gap
-from seoul_signal_clock.__main__ import read_observations
+from seoul_crosswalk_signal import SignalClock, changes, day_and_second
+from seoul_crosswalk_signal.clock import _gap
+from seoul_crosswalk_signal.__main__ import read_observations
 
 
 def main() -> None:

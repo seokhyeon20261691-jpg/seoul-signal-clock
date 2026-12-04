@@ -1,8 +1,8 @@
 import pytest
 
 np = pytest.importorskip("numpy")
-from seoul_signal_clock import TapClock  # noqa: E402
-from seoul_signal_clock.mixed import fit_mixed  # noqa: E402
+from seoul_crosswalk_signal import TapClock  # noqa: E402
+from seoul_crosswalk_signal.mixed import fit_mixed  # noqa: E402
 
 C, PHASE, G = 140.0, 30.0, 25.0
 
@@ -54,7 +54,7 @@ def test_long_waits_shrink_the_formula_green():
 
 
 def test_fit_walks_slots_by_day_and_band_and_reads_like_tapclock():
-    from seoul_signal_clock.mixed import fit_walks
+    from seoul_crosswalk_signal.mixed import fit_walks
     midnight = 1_796_050_800.0                            # 2026-12-01(화) 00:00 한국 시각
     starts = [midnight + d * 86400 + PHASE + k * C + 1.5 for d, k in enumerate((200, 217, 231, 246))]
     walks = {"k": {"starts": starts, "waits": [30, None, 40, 20], "passes": [], "lengthM": 15}}
@@ -66,7 +66,7 @@ def test_fit_walks_slots_by_day_and_band_and_reads_like_tapclock():
 
 def test_walks_fit_command(tmp_path):
     import json
-    from seoul_signal_clock.__main__ import main
+    from seoul_crosswalk_signal.__main__ import main
     midnight = 1_796_050_800.0
     starts = [midnight + d * 86400 + PHASE + k * C + 1.5 for d, k in enumerate((200, 217, 231, 246))]
     src, out = tmp_path / "w.json", tmp_path / "f.json"

@@ -3,7 +3,7 @@ import random
 import pytest
 
 np = pytest.importorskip("numpy")
-from seoul_signal_clock.fold import fill_gaps, fold_days  # noqa: E402
+from seoul_crosswalk_signal.fold import fill_gaps, fold_days  # noqa: E402
 
 
 def _sparse_day(c, phase, green, a, b, keep=0.15, rng=random):

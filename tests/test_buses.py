@@ -1,6 +1,6 @@
 import random
 
-from seoul_signal_clock.buses import fold_cycle, passes_through
+from seoul_crosswalk_signal.buses import fold_cycle, passes_through
 
 LAT, LNG = 37.5, 127.0
 
@@ -37,7 +37,7 @@ def test_fold_cycle_recovers_the_cycle_from_green_passes():
 
 
 def test_quiet_window_is_where_no_bus_passes():
-    from seoul_signal_clock.buses import quiet_window
+    from seoul_crosswalk_signal.buses import quiet_window
     random.seed(9)
     c, ped_on, ped_green = 150, 40.0, 35.0              # 40~75초는 보행 초록 → 차는 75~190(=40+150)에 지나간다
     times = [ped_on + ped_green + random.uniform(3, c - ped_green - 3) + k * c for k in range(300, 340)]
@@ -62,7 +62,7 @@ def test_folding_per_day_keeps_cycles_that_do_not_divide_a_day():
 
 
 def test_stopped_buses_are_found_and_count_against_the_green():
-    from seoul_signal_clock.buses import stops_before
+    from seoul_crosswalk_signal.buses import stops_before
     # 교차로 남쪽 40 m에 30초 서 있다가(정류장 아님) 지나간다
     y = lambda m: LAT + m / 110_540
     track = [(0.0, y(-300), LNG, 0), (30.0, y(-40), LNG, 0), (60.0, y(-38), LNG, 0), (90.0, y(-39), LNG, 0),

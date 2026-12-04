@@ -2,7 +2,7 @@ import io
 
 import pytest
 
-from seoul_signal_clock import history
+from seoul_crosswalk_signal import history
 
 MIDNIGHT = 1_796_050_800.0           # 2026-12-01 00:00 한국 시각 (에포크 초)
 CYCLE, PHASE, GREEN = 120.0, 30.0, 25.0
@@ -93,9 +93,9 @@ def test_live_check_splits_later_changes_by_whether_the_hourly_check_was_right()
 
 
 def test_holidays_count_as_weekend():
-    from seoul_signal_clock.history import day_type, kst_midnight
-    from seoul_signal_clock.clock import day_and_second
-    from seoul_signal_clock.holidays_kr import add_holidays, is_holiday
+    from seoul_crosswalk_signal.history import day_type, kst_midnight
+    from seoul_crosswalk_signal.clock import day_and_second
+    from seoul_crosswalk_signal.holidays_kr import add_holidays, is_holiday
     chuseok = kst_midnight(1790262000.0 + 3600)          # 2026-09-25(금) 추석
     friday = chuseok + 7 * 86400                         # 2026-10-02(금) 평일
     assert day_type(chuseok) == "weekend" and day_type(friday) == "weekday"

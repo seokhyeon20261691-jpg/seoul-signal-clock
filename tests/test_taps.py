@@ -1,7 +1,7 @@
 import pytest
 
-from seoul_signal_clock import TapClock, TapLearner
-from seoul_signal_clock.taps import band_of
+from seoul_crosswalk_signal import TapClock, TapLearner
+from seoul_crosswalk_signal.taps import band_of
 
 MIDNIGHT = 1_796_050_800.0           # 2026-12-01(화) 00:00 한국 시각
 DAY = 86400.0

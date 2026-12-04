@@ -1,7 +1,7 @@
 import pytest
 
-from seoul_signal_clock import HistoryClock, Signals, State
-from seoul_signal_clock.sources import FRESH_SEC
+from seoul_crosswalk_signal import HistoryClock, Signals, State
+from seoul_crosswalk_signal.sources import FRESH_SEC
 
 MIDNIGHT = 1_796_050_800.0           # 2026-12-01(화) 00:00 한국 시각
 CYCLE, PHASE, GREEN = 120.0, 30.0, 25.0

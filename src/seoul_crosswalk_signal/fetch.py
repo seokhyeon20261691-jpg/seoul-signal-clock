@@ -1,7 +1,7 @@
 """경찰청 교차로 계획(시간표)을 공공데이터포털에서 받아 CSV로 저장한다.
 
     공공데이터포털에서 "경찰청_교차로계획정보서비스" 활용 신청 → 일반 인증키(Decoding)를 환경 변수에 둔다.
-    DATA_GO_KR_KEY=... python -m seoul_signal_clock fetch-plans --out police_plan_rows.csv
+    DATA_GO_KR_KEY=... python -m seoul_crosswalk_signal fetch-plans --out police_plan_rows.csv
 
 키는 환경 변수에서만 읽고 화면·파일에 남기지 않는다. 한 페이지 100줄, 전체 약 62,000줄 → 약 620번 부른다.
 받은 시간표를 다시 나눠 줄 때는 공공데이터포털 이용 조건을 따른다(이 저장소에는 넣지 않는다).

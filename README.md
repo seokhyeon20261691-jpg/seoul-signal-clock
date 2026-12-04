@@ -1,15 +1,30 @@
-# 서울 신호 시계 (seoul-signal-clock)
+# 서울 횡단보도 신호 (seoul-crosswalk-signal)
 
-서울 교차로의 신호가 **지금 초록인지 빨강인지, 몇 초 남았는지** 계산하는 파이썬 라이브러리입니다.
-실시간 API를 계속 부르지 않습니다. 시간표 두 가지와 시계로 계산하고, 실시간은 가끔 받아 그 계산이 맞는지 확인하는 데만 씁니다.
+서울 횡단보도의 보행 신호가 **지금 초록인지 빨강인지, 몇 초 남았는지** 계산하는 파이썬 라이브러리입니다.
+실시간 API를 계속 부르지 않습니다. 시간표로 계산하고, 실시간은 가끔 받아 그 계산이 맞는지 확인하는 데만 씁니다.
+실시간도 시간표도 없는 신호등은 걷는 사람과 버스에서 저절로 배웁니다.
 
-- **지난 날 기록 시간표** (`HistoryClock`): 서울 T Data 신호 이력 50일치로 만든 교차로 약 2,200곳의 평일·주말 시간표
-- **경찰청 시간표** (`SignalClock`): 경찰청이 공개한 신호 운영 계획 + C-ITS로 신호마다 한 번 맞춰 본 자리
-- **실시간 확인** (`Signals`): 실시간 응답을 받을 때마다 두 시간표의 계산과 견준다. 맞았던 신호는 3시간 동안 다시 부르지 않는다
-- **실시간이 없는 신호등** (`TapLearner`): 초록이 켜진 순간 몇 개로 주기·위상을 배운다
+> 0.7.0에서 이름이 `seoul-signal-clock`에서 `seoul-crosswalk-signal`로 바뀌었습니다. `import seoul_signal_clock`도 당분간 그대로 동작합니다(경고만 냅니다).
+
+신호를 어디서 아느냐에 따라 쓰는 모듈이 다릅니다.
+
+- **C-ITS 교차로, 지난 날 기록이 있다:** `history`(`HistoryClock`, 저녁·밤 빈 곳은 `fold`로 메움) — 서울 T Data 신호 이력 50일로 만든 약 2,280곳의 평일·주말 시간표
+- **경찰청 시간표가 있다:** `clock`(`SignalClock`) — 경찰청 신호 운영 계획 + C-ITS로 한 번 맞춰 본 자리
+- **실시간 확인:** `sources`(`Signals`) — 받은 실시간과 시간표 계산을 견주고, 맞았던 신호는 3시간 동안 다시 부르지 않음
+- **아무것도 없다, 사람이 그 자리에서 쟀다:** `taps`(`TapLearner`, `TapClock`)
+- **아무것도 없다, 걷는 사람의 폰이 저절로 잡았다:** `mixed`(`fit_walks`), `walkers`(`calibrate`)
+- **버스가 지나간다:** `buses`(`fold_cycle`, `quiet_window`) — 주기와 대략의 초록 위치(걷는 사람 학습의 처음 짐작)
+- **닿으면 몇 초 기다리나:** `wait`(`wait_on_arrival`)
+
+설치:
+
+```bash
+pip install "seoul-crosswalk-signal @ git+https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal"
+pip install "seoul-crosswalk-signal[mixed] @ git+https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal"   # 걷는 사람·여러 날 접기 (numpy)
+```
 
 ```python
-from seoul_signal_clock import HistoryClock, Signals
+from seoul_crosswalk_signal import HistoryClock, Signals
 
 signals = Signals(history=HistoryClock.load("signal_history.json"))
 if signals.need_live("1234"):                  # 최근에 확인해서 맞은 적이 없으면 True
@@ -21,7 +36,7 @@ signals.state("1234", "swPdsg")                # State(green=False, remain_sec=4
 경찰청 시간표만 쓸 때:
 
 ```python
-from seoul_signal_clock import SignalClock
+from seoul_crosswalk_signal import SignalClock
 
 clock = SignalClock.from_police_plans("police_plan_rows.csv")
 clock.load_profiles(json.load(open("profiles.json")))     # 신호마다 한 번 맞춰 본 결과
@@ -84,7 +99,7 @@ $$\text{위치} = (\text{자정부터 센 초} - \text{오프셋}) \bmod \text{�
 다시 해 보기:
 
 ```bash
-python -m seoul_signal_clock fit --plans police_plan_rows.csv --obs observations.jsonl --tol 2
+python -m seoul_crosswalk_signal fit --plans police_plan_rows.csv --obs observations.jsonl --tol 2
 ```
 
 ## 셋을 같이 쓰기 (Signals)
@@ -107,7 +122,7 @@ python -m seoul_signal_clock fit --plans police_plan_rows.csv --obs observations
 틀린 만큼(초) 밀어서 계산해 보기도 했지만 25~37%만 맞아서 넣지 않았습니다. 어긋남이 그때그때 달랐습니다(감응 신호, 바뀐 시간표).
 
 ```bash
-python -m seoul_signal_clock history-live combined.json changes_20261202.jsonl
+python -m seoul_crosswalk_signal history-live combined.json changes_20261202.jsonl
 ```
 
 ## 실시간이 없는 신호등 배우기 (taps)
@@ -116,7 +131,7 @@ C-ITS 밖의 신호등(단일로 횡단보도 등)은 실시간도 지난 날 �
 **초록이 켜진 순간** 몇 개로 주기와 위상을 고를 수 있습니다. 사람이 그 자리에서 보고 누른 것이든, 걷는 사람이 기다렸다 출발한 순간이든 됩니다.
 
 ```python
-from seoul_signal_clock import TapClock, TapLearner
+from seoul_crosswalk_signal import TapClock, TapLearner
 
 learner = TapLearner()                              # 같은 날 기록만 있으면 쓰지 않는다 (그 자리에서 지켜봤으면 min_days=1)
 learner.add("06-0000019357", green_on_epoch)        # 신호등 이름은 무엇이든 (예: 횡단보도관리번호)
@@ -142,7 +157,7 @@ clock.state("06-0000019357", at)                    # State(..., source="taps") 
       (이웃 주기 = 진짜 주기 76%. 이웃 위상을 그대로 쓰면 ±4초 17~26%뿐이라 위상은 기록에서 정한다)
 
 ```bash
-python -m seoul_signal_clock taps-fit taps.json fits.json --sigma 1 --min-days 1
+python -m seoul_crosswalk_signal taps-fit taps.json fits.json --sigma 1 --min-days 1
 ```
 
 ## 걷는 사람에게서 배우기 (walkers · mixed)
@@ -154,10 +169,10 @@ python -m seoul_signal_clock taps-fit taps.json fits.json --sigma 1 --min-days 1
 
 `walkers.calibrate`는 진짜 신호를 아는 곳(C-ITS 교차로 곁 횡단보도)의 start를 지난 날 기록 시간표와 견줍니다. 그래서 반응 시간(가운데 값)과 흔들림(MAD × 1.4826)을 재고, pass가 정말 초록이었던 비율도 냅니다.
 
-`mixed.fit_walks`는 그 값으로 세 가지 기록을 한 우도에 넣습니다. 평일·주말 × 시간대 칸마다 주기·위상·초록 길이를 고릅니다. 결과는 `TapClock`이 그대로 읽습니다. numpy가 필요합니다(`pip install "seoul-signal-clock[mixed] @ git+https://github.com/seokhyeon20261691-jpg/seoul-signal-clock"`).
+`mixed.fit_walks`는 그 값으로 세 가지 기록을 한 우도에 넣습니다. 평일·주말 × 시간대 칸마다 주기·위상·초록 길이를 고릅니다. 결과는 `TapClock`이 그대로 읽습니다. numpy가 필요합니다(`pip install "seoul-crosswalk-signal[mixed] @ git+https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal"`).
 
 ```python
-from seoul_signal_clock import HistoryClock, TapClock, calibrate, fit_walks
+from seoul_crosswalk_signal import HistoryClock, TapClock, calibrate, fit_walks
 
 cal = calibrate({"1234": cits_starts}, HistoryClock.load("signal_history.json").schedules)
 fits = fit_walks({"06-0000019357@37.4947,126.9593": {"starts": [...], "waits": [...], "passes": [...], "lengthM": 18}},
@@ -166,7 +181,7 @@ TapClock(fits).state("06-0000019357@37.4947,126.9593", at)
 ```
 
 ```bash
-seoul-signal-clock walks-fit walks.json fits.json --reaction 1.5 --sigma 3
+seoul-crosswalk-signal walks-fit walks.json fits.json --reaction 1.5 --sigma 3
 ```
 
 쓸 수 있다고 보는 조건은 다섯 가지입니다.
@@ -209,14 +224,14 @@ seoul-signal-clock walks-fit walks.json fits.json --reaction 1.5 --sigma 3
 파이썬 3.10 이상이면 됩니다. 표준 라이브러리만 쓰므로 함께 깔리는 패키지는 없습니다(걷는 사람에게서 배우기 `mixed`만 numpy가 필요합니다: `[mixed]`).
 
 ```bash
-pip install git+https://github.com/seokhyeon20261691-jpg/seoul-signal-clock
+pip install git+https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal
 ```
 
-설치하면 `seoul-signal-clock` 명령이 생깁니다(`python -m seoul_signal_clock`과 같습니다). 고치면서 쓰려면 저장소를 받아 그 안에서 설치합니다.
+설치하면 `seoul-crosswalk-signal` 명령이 생깁니다(`python -m seoul_crosswalk_signal`과 같습니다. 옛 `seoul-signal-clock` 명령도 남아 있습니다). 고치면서 쓰려면 저장소를 받아 그 안에서 설치합니다.
 
 ```bash
-git clone https://github.com/seokhyeon20261691-jpg/seoul-signal-clock
-cd seoul-signal-clock
+git clone https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal
+cd seoul-crosswalk-signal
 pip install -e ".[test]"
 pytest
 ```
@@ -230,13 +245,13 @@ pytest
 
 ```bash
 # 1. 경찰청 시간표 받기 (공공데이터포털 "경찰청_교차로계획정보서비스" 인증키)
-DATA_GO_KR_KEY=... python -m seoul_signal_clock fetch-plans --out police_plan_rows.csv --region L01
+DATA_GO_KR_KEY=... python -m seoul_crosswalk_signal fetch-plans --out police_plan_rows.csv --region L01
 
 # 2. C-ITS 응답으로 맞춰 보기 → profiles.json
-python -m seoul_signal_clock calibrate --plans police_plan_rows.csv --obs observations.jsonl --out profiles.json
+python -m seoul_crosswalk_signal calibrate --plans police_plan_rows.csv --obs observations.jsonl --out profiles.json
 
 # 3. 지금 신호
-python -m seoul_signal_clock state --plans police_plan_rows.csv --profiles profiles.json 신촌현대백화점 swPdsg
+python -m seoul_crosswalk_signal state --plans police_plan_rows.csv --profiles profiles.json 신촌현대백화점 swPdsg
 ```
 
 `observations.jsonl`은 한 줄에 교차로 하나입니다. `{"itstNm": "교차로 이름", "rows": [C-ITS 응답 한 줄, ...]}`
@@ -251,13 +266,13 @@ C-ITS 이름과 경찰청 이름은 빈칸·괄호·가운뎃점을 빼고 견�
 
 ```bash
 # 하루치 zip(약 0.3~1 GB, 풀면 4 GB 넘음)을 풀지 않고 흘려 읽는다
-python -m seoul_signal_clock history-extract signalPhaseTimeFusion_20261201.zip changes_20261201.jsonl
-python -m seoul_signal_clock history-fit     changes_20261201.jsonl schedule.json
-python -m seoul_signal_clock history-check   schedule.json changes_20261202.jsonl
+python -m seoul_crosswalk_signal history-extract signalPhaseTimeFusion_20261201.zip changes_20261201.jsonl
+python -m seoul_crosswalk_signal history-fit     changes_20261201.jsonl schedule.json
+python -m seoul_crosswalk_signal history-check   schedule.json changes_20261202.jsonl
 
 # 여러 날을 합치고(평일·주말), 그 시간표로 지금 신호
-python -m seoul_signal_clock history-combine combined.json changes_*.jsonl
-python -m seoul_signal_clock history-state   combined.json 1234 swPdsg --at "2026-12-04 08:30"
+python -m seoul_crosswalk_signal history-combine combined.json changes_*.jsonl
+python -m seoul_crosswalk_signal history-state   combined.json 1234 swPdsg --at "2026-12-04 08:30"
 ```
 
 검증 (2026-12-04): T Data에 올라와 있는 50일치(2026-10-14 ~ 12-02)를 모두 읽었습니다.

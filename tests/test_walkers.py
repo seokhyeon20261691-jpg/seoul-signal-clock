@@ -1,6 +1,6 @@
 import random
 
-from seoul_signal_clock.walkers import calibrate, onset_error, was_green
+from seoul_crosswalk_signal.walkers import calibrate, onset_error, was_green
 
 MIDNIGHT = 1_796_050_800.0     # 2026-12-01(화) 00:00 한국 시각
 DAY = 86400.0

@@ -9,8 +9,8 @@ import json
 
 import pytest
 
-from seoul_signal_clock import PlanBook, SignalClock, boundary_fit, changes, day_and_second, to_epoch
-from seoul_signal_clock.__main__ import main
+from seoul_crosswalk_signal import PlanBook, SignalClock, boundary_fit, changes, day_and_second, to_epoch
+from seoul_crosswalk_signal.__main__ import main
 
 NAME = "테스트 사거리"
 E0 = to_epoch("2026-12-03 12:00:00")  # 목요일 한국 시각. 자정부터 43200초 → 위치 (43200-10)%100 = 90
@@ -184,7 +184,7 @@ def test_cli(tmp_path, capsys):
 
 # ---------------------------------------------------------------- 시간표 받기 (네트워크 없이)
 def test_fetch_plans_pages_and_region(tmp_path, monkeypatch):
-    from seoul_signal_clock import fetch
+    from seoul_crosswalk_signal import fetch
     pages = {1: [dict(plan_row(), REGION_CD="L01")] * 100, 2: [dict(plan_row(), REGION_CD="L02")] * 3}
     monkeypatch.setattr(fetch, "_get", lambda key, page: {"body": {"items": {"item": pages[page]}}})
     monkeypatch.setattr(fetch.time, "sleep", lambda s: None)

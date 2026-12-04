@@ -3,15 +3,15 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "seoul-signal-clock"
-version = "0.6.0"
-description = "경찰청 신호 시간표 + 시계로 서울 교차로의 지금 신호(초록·빨강, 남은 초)를 계산한다"
+name = "seoul-crosswalk-signal"
+version = "0.7.0"
+description = "서울 횡단보도 보행 신호(초록·빨강, 남은 초)를 실시간 없이 계산한다 — 지난 기록·경찰청 시간표·걷는 사람·버스 위치로 배운다"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Seokhyeon Park" }]
 requires-python = ">=3.10"
 dependencies = []
-keywords = ["traffic-signal", "seoul", "crosswalk", "c-its", "signal-timing"]
+keywords = ["traffic-signal", "seoul", "crosswalk", "pedestrian", "c-its", "signal-timing", "crowdsourcing"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "License :: OSI Approved :: MIT License",
@@ -20,13 +20,17 @@ classifiers = [
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
-mixed = ["numpy>=1.24"]   # seoul_signal_clock.mixed (걸으며 잡은 기록 학습기)
+mixed = ["numpy>=1.24"]   # seoul_crosswalk_signal.mixed·fold (걸으며 잡은 기록 학습기, 여러 날 접기)
 
 [project.scripts]
-seoul-signal-clock = "seoul_signal_clock.__main__:main"
+seoul-crosswalk-signal = "seoul_crosswalk_signal.__main__:main"
+seoul-signal-clock = "seoul_crosswalk_signal.__main__:main"   # 옛 이름 (다음 큰 판에서 뺀다)
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+seoul_crosswalk_signal = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

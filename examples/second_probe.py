@@ -20,8 +20,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from seoul_signal_clock import SignalClock
-from seoul_signal_clock.__main__ import read_observations
+from seoul_crosswalk_signal import SignalClock
+from seoul_crosswalk_signal.__main__ import read_observations
 
 URL = "https://t-data.seoul.go.kr/apig/apiman-gateway/tapi/v2xSignalPhaseTimingFusionCurrentInfo/1.0"
 
