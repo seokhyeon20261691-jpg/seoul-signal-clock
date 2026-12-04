@@ -148,10 +148,28 @@ def main(argv=None) -> int:
     tf.add_argument("out")
     tf.add_argument("--sigma", type=float, default=1.5, help="기록 하나의 흔들림(초): 사람이 누르면 1, 걸음에서 잡으면 3")
     tf.add_argument("--min-days", type=int, default=2, help="들어맞은 기록이 와야 하는 날 수 (그 자리에서 지켜봤으면 1)")
+    wf = sub.add_parser("walks-fit", help="걸으며 잡은 출발·건넘·서 있던 시간 → 시간대별 주기·위상·초록 (numpy 필요)")
+    wf.add_argument("walks", help='{"신호등": {"starts": [...], "waits": [...], "passes": [...], "lengthM": 18, "priorCycle": 140}}')
+    wf.add_argument("out")
+    wf.add_argument("--reaction", type=float, default=1.5, help="start에서 뺄 반응 시간(초, walkers.calibrate)")
+    wf.add_argument("--sigma", type=float, default=3.0)
     a = ap.parse_args(argv)
 
     if a.cmd.startswith("history-"):
         return _history(a)
+    if a.cmd == "walks-fit":
+        from .mixed import fit_walks
+        with open(a.walks, encoding="utf-8") as fi:
+            walks = json.load(fi)
+        fits = fit_walks(walks, prior=lambda key, at: walks[key].get("priorCycle"), reaction=a.reaction, sigma=a.sigma)
+        for key, kinds in sorted(fits.items()):
+            for kind, bands in kinds.items():
+                for band, f in sorted(bands.items()):
+                    print(f"{'✅' if f['usable'] else '❌'} {key} {kind} 칸{band}: 주기 {f['cycle']:g}초 (확률 {f['prob']:.2f}) "
+                          f"초록 {f['green']:g}초 · 위상 확신 {f['phase_conf']:.2f} · 맞음 {f['inliers']}/{f['taps']} · {f['days']}일")
+        with open(a.out, "w", encoding="utf-8") as fo:
+            json.dump(fits, fo, ensure_ascii=False)
+        return 0
     if a.cmd == "taps-fit":
         from .taps import TapLearner
         with open(a.taps, encoding="utf-8") as fi:

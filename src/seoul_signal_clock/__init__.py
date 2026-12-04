@@ -21,6 +21,11 @@
     # 실시간이 없는 신호등: 초록이 켜진 순간 몇 개로 배운다 (taps.py)
     learner = TapLearner(); learner.add("06-0000019357", green_on_epoch)
     TapClock(learner.fit()).state("06-0000019357", at)
+
+    # 걷는 사람의 폰이 저절로 잡은 기록(출발·그냥 건넘·서 있던 시간)으로 배운다 (mixed.py, numpy)
+    cal = calibrate(cits_starts, history_clock.schedules)       # C-ITS 곁에서 반응 시간·흔들림을 재고
+    fits = fit_walks(walks, reaction=cal.reaction, sigma=cal.sigma)   # 칸마다 주기·위상·초록
+    TapClock(fits).state("06-0000019357@37.4947,126.9593", at)
 """
 from .cits import Change, changes
 from .clock import Anchor, SignalClock, SignalProfile, State, day_and_second, to_epoch
@@ -30,10 +35,15 @@ from .holidays_kr import add_holidays, is_holiday
 from .sources import Check, Signals
 from .taps import TapClock, TapLearner
 from .wait import expected_wait, pedestrian_green, usable_green, wait_on_arrival
+from .walkers import Calibration, calibrate
+try:   # 걸으며 잡은 기록 학습기는 numpy가 필요하다 (pip install seoul-signal-clock[mixed])
+    from .mixed import fit_mixed, fit_walks
+except ImportError:   # pragma: no cover
+    fit_mixed = fit_walks = None
 from .fit import boundary_fit
 from .plans import Plan, PlanBook, normalize_name
 
-__all__ = ["Anchor", "add_holidays", "is_holiday", "Change", "Check", "HistoryClock", "Plan", "PlanBook", "SignalClock", "SignalProfile", "Signals",
+__all__ = ["Anchor", "Calibration", "calibrate", "fit_mixed", "fit_walks", "add_holidays", "is_holiday", "Change", "Check", "HistoryClock", "Plan", "PlanBook", "SignalClock", "SignalProfile", "Signals",
            "State", "TapClock", "TapLearner", "boundary_fit", "changes", "day_and_second", "expected_wait", "history", "normalize_name",
            "pedestrian_green", "to_epoch", "usable_green", "wait_on_arrival"]
-__version__ = "0.3.0"
+__version__ = "0.4.0"

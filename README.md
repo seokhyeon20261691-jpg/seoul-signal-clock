@@ -145,6 +145,46 @@ clock.state("06-0000019357", at)                    # State(..., source="taps") 
 python -m seoul_signal_clock taps-fit taps.json fits.json --sigma 1 --min-days 1
 ```
 
+## 걷는 사람에게서 배우기 (walkers · mixed)
+
+사람이 버튼을 누르지 않아도, 길 안내를 받으며 걷는 폰이 위치만 보고 횡단보도마다 하나씩 잡는 기록으로 배웁니다.
+
+- **start**: 횡단보도 끝에 서 있다가 걷기 시작한 순간. 초록이 켜진 조금 뒤입니다. 서 있던 시간(waitSec)도 같이 둡니다. 서 있던 시간은 "빨강이 적어도 이만큼"이라는 뜻입니다.
+- **pass**: 서지 않고 건넌 순간. "그때는 초록이었다"는 뜻입니다.
+
+`walkers.calibrate`는 진짜 신호를 아는 곳(C-ITS 교차로 곁 횡단보도)의 start를 지난 날 기록 시간표와 견줍니다. 그래서 반응 시간(가운데 값)과 흔들림(MAD × 1.4826)을 재고, pass가 정말 초록이었던 비율도 냅니다.
+
+`mixed.fit_walks`는 그 값으로 세 가지 기록을 한 우도에 넣습니다. 평일·주말 × 시간대 칸마다 주기·위상·초록 길이를 고릅니다. 결과는 `TapClock`이 그대로 읽습니다. numpy가 필요합니다(`pip install "seoul-signal-clock[mixed] @ git+https://github.com/seokhyeon20261691-jpg/seoul-signal-clock"`).
+
+```python
+from seoul_signal_clock import HistoryClock, TapClock, calibrate, fit_walks
+
+cal = calibrate({"1234": cits_starts}, HistoryClock.load("signal_history.json").schedules)
+fits = fit_walks({"06-0000019357@37.4947,126.9593": {"starts": [...], "waits": [...], "passes": [...], "lengthM": 18}},
+                 prior=lambda key, at: 140, reaction=cal.reaction, sigma=cal.sigma)
+TapClock(fits).state("06-0000019357@37.4947,126.9593", at)
+```
+
+```bash
+seoul-signal-clock walks-fit walks.json fits.json --reaction 1.5 --sigma 3
+```
+
+쓸 수 있다고 보는 조건은 다섯 가지입니다.
+
+- 주기 확률 0.9 이상, 위상 확신(위상 ±4초 안의 사후 확률) 0.97 이상
+- 들어맞은 기록 4개 이상
+- 위상 곁 start 2개 이상이 서로 다른 2일 이상에서 왔을 것
+- 들어맞은 기록이 서로 다른 3일 이상에서 왔을 것
+- 횡단보도 길이나 pass가 있을 것. 길이도 pass도 없으면 초록 길이를 모르므로 쓰지 않습니다.
+
+검증 (T Data 신호 이력의 C-ITS 보행 신호 500개 × 평일 칸). 걷는 사람을 흉내 냈습니다(start 75%, pass 25%, 엉뚱한 기록 16%). "틀린 확신"은 확신했는데 주기가 틀렸거나, 다른 날 켜짐이 ±4초 안에 든 경우가 절반이 안 된 것입니다.
+
+    기록 4개    start만: 확신 30% · 틀린 확신 9~10%    → 이 학습기: 22~26% · 4.4~5.9%
+    기록 6개    61% · 7.2~7.6%                          → 53~59% · 5.2~5.6%
+    기록 10개   88% · 5.3%                              → 85~88% · 4.6~4.8%
+    "지금 초록인가" 맞힘 92% → 94%. 진짜 시간표로도 다른 날 ±4초 91%가 천장입니다.
+    보정의 반응 시간은 0 쪽으로 10~20% 치우칩니다 (1.5초 → 1.3초, 흉내).
+
 ## 기다릴 시간 (wait)
 
 - `wait_on_arrival(state_at, at, length_m, speed_mps)`: 그때 닿으면 기다리는 초입니다. 남은 초록이 건너는 시간보다 짧으면 다음 초록까지 기다린다고 셉니다.
@@ -155,7 +195,7 @@ python -m seoul_signal_clock taps-fit taps.json fits.json --sigma 1 --min-days 1
 
 ## 설치
 
-파이썬 3.10 이상이면 됩니다. 표준 라이브러리만 쓰므로 함께 깔리는 패키지는 없습니다.
+파이썬 3.10 이상이면 됩니다. 표준 라이브러리만 쓰므로 함께 깔리는 패키지는 없습니다(걷는 사람에게서 배우기 `mixed`만 numpy가 필요합니다: `[mixed]`).
 
 ```bash
 pip install git+https://github.com/seokhyeon20261691-jpg/seoul-signal-clock

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seoul-signal-clock"
-version = "0.3.0"
+version = "0.4.0"
 description = "경찰청 신호 시간표 + 시계로 서울 교차로의 지금 신호(초록·빨강, 남은 초)를 계산한다"
 readme = "README.md"
 license = { text = "MIT" }
@@ -20,6 +20,7 @@ classifiers = [
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+mixed = ["numpy>=1.24"]   # seoul_signal_clock.mixed (걸으며 잡은 기록 학습기)
 
 [project.scripts]
 seoul-signal-clock = "seoul_signal_clock.__main__:main"
