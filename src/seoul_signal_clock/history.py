@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import io
 import json
 import math
@@ -32,6 +33,7 @@ from dataclasses import asdict, dataclass
 from statistics import median
 
 from .cits import GREEN_WORD, MAX_REMAIN_SEC, MIN_REMAIN_SEC, RED_WORD
+from .holidays_kr import is_holiday
 
 DIRECTIONS = ("NT", "ET", "ST", "WT", "NE", "SE", "SW", "NW")
 KST_SEC = 9 * 3600
@@ -358,8 +360,11 @@ MIN_DAYS = 2             # 이만큼의 날이 같은 값을 보여야 쓴다
 
 
 def day_type(midnight: float) -> str:
-    """그날(한국 시각 자정, 에포크 초)이 평일이면 "weekday", 토·일이면 "weekend". 공휴일은 따로 보지 않는다."""
-    return "weekday" if int((midnight + KST_SEC) // DAY_SEC + 3) % 7 < 5 else "weekend"
+    """그날(한국 시각 자정, 에포크 초)이 평일이면 "weekday", 토·일·공휴일이면 "weekend" (공휴일은 holidays_kr)."""
+    if int((midnight + KST_SEC) // DAY_SEC + 3) % 7 >= 5:
+        return "weekend"
+    day = dt.date(1970, 1, 1) + dt.timedelta(days=int((midnight + KST_SEC) // DAY_SEC))
+    return "weekend" if is_holiday(day) else "weekday"
 
 
 def combine_days(schedules: list[dict], slot_sec: float = SLOT_SEC, min_days: int = MIN_DAYS,

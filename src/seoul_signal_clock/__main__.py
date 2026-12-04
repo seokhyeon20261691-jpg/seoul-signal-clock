@@ -13,6 +13,10 @@
     python -m seoul_signal_clock history-state   combined.json 1234 swPdsg [--at "2026-12-04 08:30"]
     python -m seoul_signal_clock history-live    combined.json changes_20261202.jsonl  (한 시간마다 실시간 확인했다면)
 
+    실시간이 없는 신호등을 초록 켜진 순간들로 배우기 (taps.py):
+    python -m seoul_signal_clock taps-fit taps.json fits.json [--sigma 1] [--min-days 2]
+        taps.json: {"신호등": {"starts": [에포크 초...], "ends": [...], "lengthM": 16, "priorCycle": 130}}
+
 observations.jsonl 한 줄: {"itstNm": "교차로 이름", "rows": [C-ITS 응답 한 줄, ...]}
 """
 from __future__ import annotations
@@ -139,10 +143,35 @@ def main(argv=None) -> int:
     hl = sub.add_parser("history-live", help="한 시간마다 실시간으로 확인했다면 그 뒤를 얼마나 맞혔을지")
     hl.add_argument("schedule")
     hl.add_argument("changes")
+    tf = sub.add_parser("taps-fit", help="초록 켜진 순간들 → 실시간이 없는 신호등의 시간대별 주기·위상")
+    tf.add_argument("taps")
+    tf.add_argument("out")
+    tf.add_argument("--sigma", type=float, default=1.5, help="기록 하나의 흔들림(초): 사람이 누르면 1, 걸음에서 잡으면 3")
+    tf.add_argument("--min-days", type=int, default=2, help="들어맞은 기록이 와야 하는 날 수 (그 자리에서 지켜봤으면 1)")
     a = ap.parse_args(argv)
 
     if a.cmd.startswith("history-"):
         return _history(a)
+    if a.cmd == "taps-fit":
+        from .taps import TapLearner
+        with open(a.taps, encoding="utf-8") as fi:
+            taps = json.load(fi)
+        learner = TapLearner(sigma=a.sigma, min_days=a.min_days)
+        for key, v in taps.items():
+            for t in v.get("starts", []):
+                learner.add(key, t)
+            for t in v.get("ends", []):
+                learner.add(key, t, kind="end")
+        fits = learner.fit({k: v["priorCycle"] for k, v in taps.items() if v.get("priorCycle")},
+                           {k: v["lengthM"] for k, v in taps.items() if v.get("lengthM")})
+        for key, kinds in sorted(fits.items()):
+            for kind, bands in kinds.items():
+                for band, f in sorted(bands.items()):
+                    print(f"{'✅' if f['usable'] else '❌'} {key} {kind} 칸{band}: 주기 {f['cycle']:g}초 (확률 {f['prob']:.2f}) "
+                          f"초록 {f['green']:g}초 · 켜짐 {f['inliers']}/{f['taps']} 맞음 · {f['days']}일")
+        with open(a.out, "w", encoding="utf-8") as fo:
+            json.dump(fits, fo, ensure_ascii=False)
+        return 0
 
     if a.cmd == "fetch-plans":
         from .fetch import fetch_plans

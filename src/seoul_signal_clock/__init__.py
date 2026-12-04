@@ -17,17 +17,23 @@
     signals.learn("1234", cits_row)      # 받은 응답으로 시간표 계산이 맞는지 견준다
     signals.state("1234", "swPdsg")      # State(..., source="history")
     wait_on_arrival(lambda t: signals.state("1234", "swPdsg", t), at, length_m=20)   # 닿으면 기다릴 초
+
+    # 실시간이 없는 신호등: 초록이 켜진 순간 몇 개로 배운다 (taps.py)
+    learner = TapLearner(); learner.add("06-0000019357", green_on_epoch)
+    TapClock(learner.fit()).state("06-0000019357", at)
 """
 from .cits import Change, changes
 from .clock import Anchor, SignalClock, SignalProfile, State, day_and_second, to_epoch
 from . import history
 from .history import HistoryClock
+from .holidays_kr import add_holidays, is_holiday
 from .sources import Check, Signals
+from .taps import TapClock, TapLearner
 from .wait import expected_wait, pedestrian_green, usable_green, wait_on_arrival
 from .fit import boundary_fit
 from .plans import Plan, PlanBook, normalize_name
 
-__all__ = ["Anchor", "Change", "Check", "HistoryClock", "Plan", "PlanBook", "SignalClock", "SignalProfile", "Signals",
-           "State", "boundary_fit", "changes", "day_and_second", "expected_wait", "history", "normalize_name",
+__all__ = ["Anchor", "add_holidays", "is_holiday", "Change", "Check", "HistoryClock", "Plan", "PlanBook", "SignalClock", "SignalProfile", "Signals",
+           "State", "TapClock", "TapLearner", "boundary_fit", "changes", "day_and_second", "expected_wait", "history", "normalize_name",
            "pedestrian_green", "to_epoch", "usable_green", "wait_on_arrival"]
-__version__ = "0.2.0"
+__version__ = "0.3.0"

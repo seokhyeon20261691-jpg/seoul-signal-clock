@@ -19,6 +19,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 
 from .cits import Change, changes
+from .holidays_kr import is_holiday
 from .plans import Plan, PlanBook, normalize_name
 
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -42,9 +43,9 @@ def to_epoch(at) -> float:
 
 
 def day_and_second(at) -> tuple[str, float]:
-    """(요일 종류, 한국 시각으로 자정부터 센 초). 공휴일은 따로 가리지 않는다."""
+    """(요일 종류, 한국 시각으로 자정부터 센 초). 공휴일(holidays_kr)은 일요일로 센다."""
     d = dt.datetime.fromtimestamp(to_epoch(at), KST)
-    kind = "saturday" if d.weekday() == 5 else "sunday" if d.weekday() == 6 else "weekday"
+    kind = "saturday" if d.weekday() == 5 else "sunday" if d.weekday() == 6 or is_holiday(d.date()) else "weekday"
     return kind, d.hour * 3600 + d.minute * 60 + d.second + d.microsecond / 1e6
 
 

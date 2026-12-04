@@ -90,3 +90,16 @@ def test_live_check_splits_later_changes_by_whether_the_hourly_check_was_right()
     assert rep["all"] == [60, 90]
     assert rep["pass<=15m"][0] == rep["pass<=15m"][1] > 0           # 맞았던 확인 뒤는 다 맞다
     assert rep["fail<=15m"][0] == 0 and rep["fail<=15m"][1] > 0     # 틀렸던 확인 뒤는 다 틀리다
+
+
+def test_holidays_count_as_weekend():
+    from seoul_signal_clock.history import day_type, kst_midnight
+    from seoul_signal_clock.clock import day_and_second
+    from seoul_signal_clock.holidays_kr import add_holidays, is_holiday
+    chuseok = kst_midnight(1790262000.0 + 3600)          # 2026-09-25(금) 추석
+    friday = chuseok + 7 * 86400                         # 2026-10-02(금) 평일
+    assert day_type(chuseok) == "weekend" and day_type(friday) == "weekday"
+    assert day_and_second(chuseok + 3600)[0] == "sunday" and day_and_second(friday + 3600)[0] == "weekday"
+    assert is_holiday("2026-10-05") and not is_holiday("2030-01-02")
+    add_holidays(["2030-01-02"])
+    assert is_holiday("2030-01-02")
