@@ -73,3 +73,14 @@ def test_walks_fit_command(tmp_path):
     src.write_text(json.dumps({"k": {"starts": starts, "lengthM": 15, "priorCycle": 140}}), encoding="utf-8")
     assert main(["walks-fit", str(src), str(out)]) == 0
     assert json.loads(out.read_text(encoding="utf-8"))["k"]["weekday"]["1"]["usable"]
+
+
+def test_a_bus_green_hint_helps_with_few_walks():
+    """버스가 안 지나가는 구간(초록 가운데 어림)을 주면 사람 기록이 적어도 위상 확신이 오른다."""
+    starts = [_onset(d, k) for d, k in enumerate((200, 217, 231, 246))]
+    starts = [(t + (1.5 if i % 2 else -1.5), d) for i, (t, d) in enumerate(starts)]
+    plain = fit_mixed(starts, length_m=15, prior_cycle=C, sigma=4.0)
+    hinted = fit_mixed(starts, length_m=15, prior_cycle=C, sigma=4.0, green_hint=(C, PHASE + 11.0, 15.0))
+    assert hinted.phase_conf >= plain.phase_conf and hinted.cycle == C and abs(hinted.phase - PHASE) <= 2
+    wrong = fit_mixed(starts, length_m=15, prior_cycle=C, sigma=4.0, green_hint=(C, PHASE + 80.0, 15.0))
+    assert abs(wrong.phase - PHASE) <= 2                 # 엉뚱한 짐작이어도 start가 위상을 정한다

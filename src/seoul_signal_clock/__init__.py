@@ -36,6 +36,7 @@ from .sources import Check, Signals
 from .taps import TapClock, TapLearner
 from .wait import expected_wait, pedestrian_green, usable_green, wait_on_arrival
 from .walkers import Calibration, calibrate
+from .buses import fold_cycle, passes_through
 try:   # 걸으며 잡은 기록 학습기는 numpy가 필요하다 (pip install seoul-signal-clock[mixed])
     from .mixed import fit_mixed, fit_walks
 except ImportError:   # pragma: no cover
@@ -43,7 +44,7 @@ except ImportError:   # pragma: no cover
 from .fit import boundary_fit
 from .plans import Plan, PlanBook, normalize_name
 
-__all__ = ["Anchor", "Calibration", "calibrate", "fit_mixed", "fit_walks", "add_holidays", "is_holiday", "Change", "Check", "HistoryClock", "Plan", "PlanBook", "SignalClock", "SignalProfile", "Signals",
+__all__ = ["Anchor", "fold_cycle", "passes_through", "Calibration", "calibrate", "fit_mixed", "fit_walks", "add_holidays", "is_holiday", "Change", "Check", "HistoryClock", "Plan", "PlanBook", "SignalClock", "SignalProfile", "Signals",
            "State", "TapClock", "TapLearner", "boundary_fit", "changes", "day_and_second", "expected_wait", "history", "normalize_name",
            "pedestrian_green", "to_epoch", "usable_green", "wait_on_arrival"]
-__version__ = "0.4.0"
+__version__ = "0.5.0"

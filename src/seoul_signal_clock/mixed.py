@@ -65,8 +65,13 @@ def _sig(x):
 
 def fit_mixed(starts, passes=(), waits=None, prior_cycle=None, length_m=None, *, sigma=3.0, outlier=0.15,
               min_prob=0.9, min_phase_conf=0.97, min_events=4, min_starts=2, min_days=3,
-              min_events_neighbor=None, refine_k=1.5, min_start_days=2) -> MixedFit | None:
-    """starts·passes: [(자정부터 센 초, 날)], waits: starts와 같은 순서의 서 있던 초(None이면 모름)."""
+              min_events_neighbor=None, refine_k=1.5, min_start_days=2,
+              green_hint=None) -> MixedFit | None:
+    """starts·passes: [(자정부터 센 초, 날)], waits: starts와 같은 순서의 서 있던 초(None이면 모름).
+
+    green_hint: (주기, 보행 초록 가운데(자정부터 센 초 mod 주기), 흔들림 초) — 버스가 지나가지 않는 구간 등에서 얻은
+    약한 짐작 (buses.quiet_window). 그 주기 후보에서만, 초록 가운데가 φ + G/2인 자리에 무게를 둔다.
+    엉뚱할 수 있어 30%는 아무 데나로 둔다. 위상을 정하는 것은 여전히 start다 (start 2개·2일 조건은 그대로)."""
     starts, passes = list(starts), list(passes)
     if not starts and not passes:
         return None
@@ -93,6 +98,11 @@ def fit_mixed(starts, passes=(), waits=None, prior_cycle=None, length_m=None, *,
         gg, glp = g_grid[ok], g_logp[ok]
         phi = np.arange(0.0, c, 1.0)
         tot = np.tile(glp - np.log(np.exp(glp).sum()), (len(phi), 1))            # (P, Gn)
+        if green_hint is not None and abs(float(green_hint[0]) - c) < 5:
+            hc, hs = float(green_hint[1]), max(float(green_hint[2]), 3.0)
+            d = (phi[:, None] + gg[None, :] / 2 - hc + c / 2) % c - c / 2           # (P, Gn) 초록 가운데의 어긋남
+            dens = c * np.exp(-d * d / (2 * hs * hs)) / (hs * math.sqrt(2 * math.pi))
+            tot += np.log(0.7 * dens + 0.3)
         if len(ts):
             e = (ts[None, :] - phi[:, None] + c / 2) % c - c / 2                    # (P, S)
             dens = c * norm * np.exp(-e * e / (2 * sigma * sigma))
@@ -157,13 +167,14 @@ def fit_mixed(starts, passes=(), waits=None, prior_cycle=None, length_m=None, *,
 
 
 def fit_walks(walks: dict, prior=None, reaction: float = 1.5, sigma: float = 3.0, per_slot: int = 40,
-              **thresholds) -> dict:
+              hint=None, **thresholds) -> dict:
     """걸으며 잡은 기록 전부 → {"신호등": {"weekday"|"weekend": {"칸": MixedFit 사전}}} (TapClock이 읽는 모양).
 
         walks   {"신호등": {"starts": [에포크 초], "waits": [서 있던 초 또는 None (starts와 같은 순서)],
                              "passes": [에포크 초], "lengthM": 횡단보도 길이(m) 또는 None}}
         prior   prior(신호등, 그 칸 가운데 start의 에포크 초) → 곁 C-ITS 교차로의 주기(초) 또는 None
         reaction start에서 뺄 반응 시간 (walkers.calibrate로 잰 값)
+        hint    hint(신호등, 에포크 초) → (주기, 보행 초록 가운데, 흔들림) 또는 None — fit_mixed의 green_hint (버스 등)
 
     평일·주말 × 시간대 칸(taps.BANDS)마다 따로 맞춘다. 칸은 반응 시간을 뺀 시각(초록이 켜진 때)으로 정한다.
     칸마다 최근 per_slot개만 쓴다 (붐비는 칸이 다른 칸을 밀어내지 않게). thresholds는 fit_mixed의 임계값."""
@@ -190,7 +201,7 @@ def fit_walks(walks: dict, prior=None, reaction: float = 1.5, sigma: float = 3.0
             s, ws, p = slot["s"][-per_slot:], slot["w"][-per_slot:], slot["p"][-per_slot:]
             mid = sorted(day + sec for sec, day in s)[len(s) // 2]
             f = fit_mixed(s, p, ws, prior(key, mid) if prior else None, w.get("lengthM") or None, sigma=sigma,
-                          **thresholds)
+                          green_hint=hint(key, mid) if hint else None, **thresholds)
             if f is not None:
                 out.setdefault(key, {}).setdefault(kind, {})[str(band)] = f.to_dict()
     return out
