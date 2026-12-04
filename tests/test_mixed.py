@@ -84,3 +84,15 @@ def test_a_bus_green_hint_helps_with_few_walks():
     assert hinted.phase_conf >= plain.phase_conf and hinted.cycle == C and abs(hinted.phase - PHASE) <= 2
     wrong = fit_mixed(starts, length_m=15, prior_cycle=C, sigma=4.0, green_hint=(C, PHASE + 80.0, 15.0))
     assert abs(wrong.phase - PHASE) <= 2                 # 엉뚱한 짐작이어도 start가 위상을 정한다
+
+
+def test_three_clean_walks_on_two_days_are_enough_on_the_neighbor_cycle():
+    """곁 주기와 같고 어긋난 기록이 없으면 3개·2일로 된다. 하나라도 어긋나거나 곁 주기와 다르면 안 된다 (Fable 흉내)."""
+    starts = [_onset(0, 200), _onset(0, 231), _onset(1, 217)]
+    kw = dict(prior_cycle=C, length_m=15, min_events_neighbor=3, min_days_neighbor=2, reject_off_prior=True)
+    assert not fit_mixed(starts, length_m=15, prior_cycle=C).usable            # 지금 기준(4개·3일)으로는 안 된다
+    assert fit_mixed(starts, **kw).usable
+    junk = starts + [(PHASE + 240 * C + 60, 1)]                                # 어긋난 기록 하나
+    assert not fit_mixed(junk, **kw).usable
+    off = fit_mixed(starts, **{**kw, "prior_cycle": 160})
+    assert off.cycle == C and not off.usable                                   # 곁 주기와 다른 주기면 쓰지 않는다

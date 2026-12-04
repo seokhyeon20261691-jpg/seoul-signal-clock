@@ -54,6 +54,7 @@ class MixedFit:
     start_in: int = 0
     pass_in: int = 0
     start_core: int = 0   # 위상에서 1.5σ 안의 start 수
+    start_days: int = 0   # 그 start들이 온 날 수
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -66,7 +67,7 @@ def _sig(x):
 def fit_mixed(starts, passes=(), waits=None, prior_cycle=None, length_m=None, *, sigma=3.0, outlier=0.15,
               min_prob=0.9, min_phase_conf=0.97, min_events=4, min_starts=2, min_days=3,
               min_events_neighbor=None, refine_k=1.5, min_start_days=2,
-              green_hint=None) -> MixedFit | None:
+              green_hint=None, min_days_neighbor=None, reject_off_prior=False) -> MixedFit | None:
     """starts·passes: [(자정부터 센 초, 날)], waits: starts와 같은 순서의 서 있던 초(None이면 모름).
 
     green_hint: (주기, 보행 초록 가운데(자정부터 센 초 mod 주기), 흔들림 초) — 버스가 지나가지 않는 구간 등에서 얻은
@@ -99,7 +100,8 @@ def fit_mixed(starts, passes=(), waits=None, prior_cycle=None, length_m=None, *,
         phi = np.arange(0.0, c, 1.0)
         tot = np.tile(glp - np.log(np.exp(glp).sum()), (len(phi), 1))            # (P, Gn)
         if green_hint is not None and abs(float(green_hint[0]) - c) < 5:
-            hc, hs = float(green_hint[1]), max(float(green_hint[2]), 3.0)
+            # 버스 기준점은 곳마다 고정 어긋남(약 7초)이 있어 sd에 더한다 (Fable: sd 3으로 넘기면 오히려 나빠졌다)
+            hc, hs = float(green_hint[1]), math.hypot(float(green_hint[2]), 7.0)
             d = (phi[:, None] + gg[None, :] / 2 - hc + c / 2) % c - c / 2           # (P, Gn) 초록 가운데의 어긋남
             dens = c * np.exp(-d * d / (2 * hs * hs)) / (hs * math.sqrt(2 * math.pi))
             tot += np.log(0.7 * dens + 0.3)
@@ -157,13 +159,20 @@ def fit_mixed(starts, passes=(), waits=None, prior_cycle=None, length_m=None, *,
         p_in = (pos >= lo - 4) & (pos <= green + 4)
     days = len({starts[i][1] for i in np.flatnonzero(s_in)} | {passes[i][1] for i in np.flatnonzero(p_in)})
     n_in = int(s_in.sum() + p_in.sum())
-    need = min_events
-    if min_events_neighbor is not None and prior_cycle is not None and abs(c - prior_cycle) < 5:
-        need = min_events_neighbor
-    usable = bool(prob >= min_prob and phase_conf >= min_phase_conf and n_in >= need and core_n >= min_starts
-                  and core_days >= min_start_days and days >= min_days and 0 < green < c)
+    on_prior = prior_cycle is not None and abs(c - prior_cycle) < 5
+    base = bool(prob >= min_prob and phase_conf >= min_phase_conf and core_n >= min_starts
+                and core_days >= min_start_days and 0 < green < c)
+    usable = base and n_in >= min_events and days >= min_days
+    # 곁 주기(prior)와 같은 주기로 맞췄고 어긋난 기록이 하나도 없으면 적게도 된다 (Fable 흉내: 기록 3개에서 확신 0% → 17%,
+    # 틀린 확신 3.9%). 하나라도 어긋나면 지금 기준 그대로 — 그때 3개·2일을 받으면 틀린 확신이 약 9%였다.
+    if (not usable and base and on_prior and min_events_neighbor is not None
+            and n_in >= min_events_neighbor and days >= (min_days_neighbor or min_days) and n_in == len(ts) + len(tp)):
+        usable = True
+    # 곁 주기와 다른 주기로 맞춘 것은 틀린 확신이 약 12%라 쓰지 않는다 (reject_off_prior)
+    if reject_off_prior and prior_cycle is not None and not on_prior:
+        usable = False
     return MixedFit(float(c), round(phase, 2), round(green, 1), round(prob, 3), len(ts) + len(tp), n_in, days, usable,
-                    round(phase_conf, 3), int(s_in.sum()), int(p_in.sum()), core_n)
+                    round(phase_conf, 3), int(s_in.sum()), int(p_in.sum()), core_n, core_days)
 
 
 def fit_walks(walks: dict, prior=None, reaction: float = 1.5, sigma: float = 3.0, per_slot: int = 40,

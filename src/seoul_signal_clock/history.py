@@ -43,6 +43,8 @@ JOIN_SEC = 2.0        # 이 안에서 같은 순간을 가리키는 줄들을 �
 MIN_SUPPORT = 3       # 묶음의 줄이 이보다 적으면 버린다 (바뀌는 순간의 튀는 값)
 CYCLE_MIN, CYCLE_MAX = 40.0, 300.0   # 서울 신호 주기로 볼 범위(초)
 SAME_CYCLE_SEC = 1.5  # 이웃 간격이 지금 주기의 정수배에서 이만큼 안이면 같은 토막
+SNAP_SEC = 0.3          # 맞춘 주기가 정수에서 이만큼 안이면 정수로 둔다
+SNAP_RMS_SEC = 0.3      # 정수로 두어 rms가 이만큼까지 늘어도 받아들인다
 MAX_SKIP = 3          # 켜짐을 놓친 것으로 볼 수 있는 최대 주기 수 (간격이 주기의 2~3배)
 MIN_CYCLES = 6        # 이보다 짧은 토막은 버린다
 MAX_RMS_SEC = 1.5     # 토막 안 어긋남이 이보다 크면 계산에 쓰지 않는다
@@ -195,6 +197,21 @@ def _fit_line(times: list[float], cycle: float) -> tuple[float, float, float]:
     return c, a % c, rms
 
 
+def _snap_integer(times: list[float], cycle: float) -> tuple[float, float, float] | None:
+    """서울 신호 주기는 정수(초)다(배포 토막의 92%가 정수 ±0.01초, 97%가 10초 배수). 맞춘 주기가 정수에 가까우면
+    정수로 두고 위상을 토막의 켜짐들에서 다시 잡는다 → (주기, 위상 mod 주기, rms). 멀면 None.
+    까닭: 맞춘 주기의 작은 오차(0.005~0.02초)에 자정부터의 주기 수(저녁이면 약 400)가 곱해져 위상이 몇 초씩 틀어졌다.
+    그래서 같은 시간표가 날마다 다른 것으로 보여 저녁 칸이 버려졌다 (2026-12-04 Fable 검토: 저녁 교차로 63~66% → 73~77%)."""
+    c = round(cycle)
+    if abs(cycle - c) >= SNAP_SEC or c <= 0:
+        return None
+    t0 = times[0]
+    offs = [t - c * round((t - t0) / c) for t in times]
+    a = sum(offs) / len(offs)
+    rms = math.sqrt(sum((o - a) ** 2 for o in offs) / len(offs))
+    return float(c), a % c, rms
+
+
 def _green_length(starts: list[float], ends, cycle: float) -> float:
     """켜짐마다 그 뒤 첫 꺼짐까지의 간격(주기보다 짧은 것)의 가운데 값."""
     out, j = [], 0
@@ -231,6 +248,9 @@ def fit_signal(starts, ends) -> list[Segment]:
                 break
         if len(members) >= MIN_CYCLES:
             c, phase, rms = _fit_line(members, cycle)
+            snapped = _snap_integer(members, c)
+            if snapped is not None and snapped[2] <= rms + SNAP_RMS_SEC:   # 정수로 둬도 거의 안 나빠지면 정수로
+                c, phase, rms = snapped
             segs.append(Segment(begin=members[0], finish=members[-1] + c, cycle=round(c, 3), phase=round(phase, 2),
                                 green=round(_green_length(members, ends, c), 1), cycles=len(members),
                                 rms=round(rms, 2)))
