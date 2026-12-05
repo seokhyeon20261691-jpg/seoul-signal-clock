@@ -144,3 +144,33 @@ def test_status_only_intersection_in_one_day_with_more_calls():
     got = pr.plans()
     for k, want in plans.items():
         assert k in got and same(got[k], want), (k, got.get(k))
+
+
+def test_changed_plan_since_earlier_day_is_measured_again():
+    # 지난 날과 시작점이 달라졌으면(계획 변경) 지난 날 값을 버리고 오늘 값으로 다시 잰다 (페이블 검토)
+    old = {"1|a": (130, 30, 10.0), "1|b": (130, 25, 75.0)}
+    new = {"1|a": (130, 30, 30.0), "1|b": (130, 25, 95.0)}
+    first = probe.Probe(sorted(old), {}, t0=T0)
+    fake = Fake(old)
+    while (t := first.next_call()) is not None:
+        first.observe(fake.call(t))
+    pr = probe.Probe(sorted(new), {}, t0=T0 + 300, earlier=first.obs)
+    fake = Fake(new)
+    while (t := pr.next_call()) is not None:
+        pr.observe(fake.call(t))
+    got = pr.plans()
+    for k, want in new.items():
+        assert k in got and same(got[k], want), (k, got.get(k))
+
+
+def test_signal_missing_from_confirm_calls_is_not_published():
+    plans = {"1|a": (130, 30, 10.0), "1|b": (130, 25, 75.0)}
+    fake = Fake(plans)
+    pr = probe.Probe(sorted(plans), {}, t0=T0)
+    while (t := pr.next_call()) is not None:
+        rows = fake.call(t)
+        if pr.locked is not None:
+            rows.pop("1|b")          # 확인 호출 응답에 1|b가 빠졌다
+        pr.observe(rows)
+    got = pr.plans()
+    assert "1|a" in got and "1|b" not in got

@@ -36,7 +36,7 @@ COLOR_MARGIN = 1.0          # 바뀜 앞뒤 이 안에서 받은 색은 어느 �
 MIN_GAP_SEC = 3.0           # 앞 호출과 이만큼은 떨어져 부른다
 LOOK_SEC = 250              # 다음 호출을 고를 때 앞으로 볼 시간
 MAX_CALLS = 14              # 한 번(구 하나·시간대 하나)에 부르는 최대 수 (확인 호출 포함)
-CONFIRM_AFTER = (300.0, 600.0)   # 다 정한 뒤 확인 호출 두 번 (5분·10분 뒤)
+CONFIRM_AFTER = (290.0, 610.0)   # 다 정한 뒤 확인 호출 두 번 (약 5분·10분 뒤 — 300의 약수 주기가 같은 자리를 보지 않게 어긋나게)
 MIN_GAIN = 0.15             # 이보다 얻을 것이 적으면 그만 부른다 (비트, 신호 전체 합)
 NEAR_SEC = 2 * 3600         # 이 안의 옆 시간표 조각 주기는 가장 그럴듯한 후보로 본다
 COLOR_SPAN = 4.0            # 색만 주는 신호: 남은 칸의 켜짐·꺼짐 범위가 이 안이면 가운데로 정한다 (±2초)
@@ -124,7 +124,20 @@ class Probe:
         self.grid: dict[str, tuple] = {}       # 색만 주는 신호의 살아 있는 (C, G, φ) 칸
         self.grid_cycles: dict[str, tuple] = {}
         self.failed: set[str] = set()
+        self.checked: dict[str, int] = {}      # 확인 호출에서 실제로 견준 수
+        self.n_earlier = {k: len(self.obs[k]) for k in self.keys}   # obs 앞쪽의 지난 날 값 수
         self._cache: dict[str, list] | None = None
+
+    def _drop_earlier(self, k) -> bool:
+        """지난 날 값이 오늘 값과 맞지 않을 때(그새 계획이 바뀜) 오늘 값만 남긴다. 버린 것이 있으면 True."""
+        n = self.n_earlier.get(k, 0)
+        if not n:
+            return False
+        self.obs[k] = self.obs[k][n:]
+        self.n_earlier[k] = 0
+        self.grid.pop(k, None)
+        self.grid_cycles.pop(k, None)
+        return True
 
     # ------------------------------------------------------------ 값 넣기
     def observe(self, rows: dict):
@@ -264,6 +277,9 @@ class Probe:
         # 1. 남은 시간을 주는 신호들
         for itst, ks in self.siblings.items():
             hyps = {k: self._remain_hyps(k) for k in ks if k not in self.status_only}
+            for k in hyps:   # 지난 날 값과 어긋나 가설이 없으면 오늘 값만으로 다시 (페이블 검토, 12-06)
+                if not hyps[k] and self._drop_earlier(k):
+                    hyps[k] = self._remain_hyps(k)
             sets = [{h[0] for h in v} for v in hyps.values() if v]
             common = set.intersection(*sets) if sets else set()
             if common:   # 형제가 같이 지지하는 주기만 남긴다
@@ -277,7 +293,11 @@ class Probe:
         for _ in range(2):
             for k in self.keys:
                 if k in self.status_only:
-                    state[k] = ("status", self._grid(k, self._status_cycles(k, known_c.get(self.itst[k]))))
+                    cycles = self._status_cycles(k, known_c.get(self.itst[k]))
+                    g = self._grid(k, cycles)
+                    if (g is None or g[0].size == 0) and self._drop_earlier(k):   # 지난 날 값과 어긋남
+                        g = self._grid(k, cycles)
+                    state[k] = ("status", g)
             again = False
             for k in self.keys:
                 itst = self.itst[k]
@@ -364,6 +384,7 @@ class Probe:
             got = rows.get(k)
             if got is None:
                 continue
+            self.checked[k] = self.checked.get(k, 0) + 1
             stamp, green, remain = got
             c, g, phi = plan["cycle"], plan["green"], plan["phase"]
             pos = (stamp - phi) % c
@@ -379,7 +400,9 @@ class Probe:
     def plans(self) -> dict:
         """정한 신호들 {key: {"cycle", "green", "phase", "how", "events"}}. 확인 호출에서 어긋난 것은 뺀다."""
         if self.locked is not None:
-            return {k: v for k, v in self.locked.items() if k not in self.failed}
+            # 확인이 끝났으면 확인 호출에서 한 번도 견주지 못한 신호(응답에 빠짐)도 뺀다
+            return {k: v for k, v in self.locked.items()
+                    if k not in self.failed and (not self.confirmed or self.checked.get(k, 0) >= 1)}
         st = self._state()
         out = {}
         for k in self.keys:
