@@ -76,3 +76,61 @@ def test_when_every_source_is_wrong_the_clock_says_nothing():
     t = MIDNIGHT + 9 * 3600 + PHASE + 40
     signals.learn("77", _row(t, live_shift=15))
     assert signals.state("77", "swPdsg", t + 60) is None and signals.need_live("77", t + 60)
+
+
+def _unknown_row(t: float, live_shift: float = 0.0) -> dict:
+    """남은 시간을 "모름"(3600.1초)으로 주고 색만 맞는 C-ITS 응답 한 줄."""
+    row = _row(t, live_shift)
+    row["swPdsgRmdrCs"] = 36001
+    return row
+
+
+def _color_times(start: float, n: int) -> list[float]:
+    """주기 위 서로 다른 자리 n곳 (초록 둘 포함, 바뀌는 순간에서 2초 넘게 떨어짐)."""
+    offs = [PHASE + 10, PHASE + 60, PHASE + 90, PHASE + 15, PHASE + 100, PHASE + 40, PHASE + 70]
+    return [start + i * 7 * CYCLE + offs[i % len(offs)] for i in range(n)]
+
+
+def test_unknown_remain_is_checked_by_color_and_stops_calling():
+    from seoul_crosswalk_signal.sources import COLOR_NEED
+    signals = Signals(history=_clock())
+    times = _color_times(MIDNIGHT + 9 * 3600, COLOR_NEED)
+    for t in times[:-1]:
+        assert signals.learn("77", _unknown_row(t)) == []      # 아직 판단하지 않는다
+        assert signals.need_live("77", t)
+    [(source, signal, check)] = signals.learn("77", _unknown_row(times[-1]))
+    assert (source, signal, check.ok, check.how) == ("history", "swPdsg", True, "color")
+    assert not signals.need_live("77", times[-1] + 60)
+    assert signals.state("77", "swPdsg", times[-1] + 60, checked_only=True).source == "history"
+
+
+def test_a_shifted_timetable_fails_the_color_check():
+    from seoul_crosswalk_signal.sources import COLOR_FAIL
+    signals = Signals(history=_clock())
+    got, times = [], _color_times(MIDNIGHT + 9 * 3600, 6)
+    for t in times:
+        got += signals.learn("77", _unknown_row(t, live_shift=60))    # 실제가 반 주기 밀려 돈다
+    assert got and not got[-1][2].ok and got[-1][2].how == "color"
+    assert signals.state("77", "swPdsg", times[-1] + 60) is None     # 틀린 시간표는 쓰지 않는다
+    assert COLOR_FAIL >= 2
+
+
+def test_color_samples_near_a_change_are_not_counted():
+    signals = Signals(history=_clock())
+    edge = MIDNIGHT + 9 * 3600 + PHASE + GREEN - 1     # 시간표로 초록이 끝나기 1초 전
+    for i in range(8):                                  # 실제는 이미 빨강이어도 경계 근처라 세지 않는다
+        assert signals.learn("77", _unknown_row(edge + i * CYCLE, live_shift=-3)) == []
+
+
+def test_explain_gives_the_timetable_span_and_the_last_good_check():
+    segs = [{**SEG, "begin": 0, "finish": 7 * 3600}, {**SEG, "begin": 7 * 3600, "finish": 9 * 3600, "phase": PHASE + 0.5},
+            {**SEG, "begin": 9 * 3600, "finish": 86400, "phase": PHASE + 40}]
+    clock = HistoryClock.from_json({"schedules": {"weekday": {"77|swPdsg": segs}}})
+    signals = Signals(history=clock)
+    t = MIDNIGHT + 8 * 3600 + PHASE + 40
+    got = signals.explain("77", "swPdsg", t)
+    assert got["source"] == "history" and got["span"] == (0.0, 9 * 3600.0) and got["check"] is None   # 위상이 거의 같은 두 토막은 잇는다
+    signals.learn("77", _row(t))
+    assert signals.explain("77", "swPdsg", t + 60)["check"].ok
+    assert clock.span("77", "swPdsg", MIDNIGHT + 10 * 3600) == (9 * 3600.0, 86400.0)
+    assert signals.explain("78", "swPdsg", t) is None

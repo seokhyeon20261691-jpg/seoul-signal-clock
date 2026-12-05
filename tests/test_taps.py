@@ -73,3 +73,11 @@ def test_two_taps_are_enough_only_with_a_nearby_cycle():
     two = [(_on(0, 140, 10, 8) - MIDNIGHT + 0.4, MIDNIGHT), (_on(1, 140, 10, 8.4) - MIDNIGHT - DAY - 0.5, MIDNIGHT + DAY)]
     assert TapLearner().fit_one(two, prior_cycle=140, length_m=15).usable
     assert not TapLearner().fit_one(two, length_m=15).usable                 # 곁 주기 없이는 3번이 필요하다
+
+
+def test_tap_clock_span_is_the_time_band():
+    from seoul_crosswalk_signal.taps import TapClock
+    midnight = 1_796_050_800.0     # 2026-12-01(화)
+    clock = TapClock({"k": {"weekday": {"2": {"cycle": 120.0, "phase": 10.0, "green": 30.0, "usable": True}}}})
+    assert clock.span("k", midnight + 11 * 3600) == (10 * 3600.0, 13 * 3600.0)
+    assert clock.span("k", midnight + 15 * 3600) is None

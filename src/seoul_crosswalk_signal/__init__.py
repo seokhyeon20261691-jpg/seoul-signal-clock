@@ -47,4 +47,4 @@ from .plans import Plan, PlanBook, normalize_name
 __all__ = ["Anchor", "fold_cycle", "passes_through", "Calibration", "calibrate", "fit_mixed", "fit_walks", "add_holidays", "is_holiday", "Change", "Check", "HistoryClock", "Plan", "PlanBook", "SignalClock", "SignalProfile", "Signals",
            "State", "TapClock", "TapLearner", "boundary_fit", "changes", "day_and_second", "expected_wait", "history", "normalize_name",
            "pedestrian_green", "to_epoch", "usable_green", "wait_on_arrival"]
-__version__ = "0.7.0"
+__version__ = "0.8.0"

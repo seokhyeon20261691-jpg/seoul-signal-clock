@@ -176,6 +176,14 @@ class TapClock:
         got = self.fits.get(str(key), {}).get(day_type(midnight), {}).get(str(band_of(t - midnight)))
         return got if got and got.get("usable") else None
 
+    def span(self, key: str, at) -> tuple[float, float] | None:
+        """그 시각에 쓰는 배운 결과의 시간대 칸 (자정부터 센 시작 초, 끝 초). 배운 결과가 없으면 None."""
+        if self.fit_at(key, at) is None:
+            return None
+        t = to_epoch(at)
+        b = band_of(t - kst_midnight(t))
+        return BANDS[b] * 3600.0, (BANDS[b + 1] * 3600.0 if b + 1 < len(BANDS) else 86400.0)
+
     def state(self, key: str, at) -> State | None:
         f = self.fit_at(key, at)
         if f is None:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seoul-crosswalk-signal"
-version = "0.7.0"
+version = "0.8.0"
 description = "서울 횡단보도 보행 신호(초록·빨강, 남은 초)를 실시간 없이 계산한다 — 지난 기록·경찰청 시간표·걷는 사람·버스 위치로 배운다"
 readme = "README.md"
 license = { text = "MIT" }

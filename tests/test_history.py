@@ -103,3 +103,29 @@ def test_holidays_count_as_weekend():
     assert is_holiday("2026-10-05") and not is_holiday("2030-01-02")
     add_holidays(["2030-01-02"])
     assert is_holiday("2030-01-02")
+
+
+def test_unknown_remain_uses_status_flips():
+    """남은 시간이 "모름"(36001)으로 와도 상태가 바뀐 순간으로 켜짐·꺼짐을 잡아 시간표를 만든다 (1초마다 한 줄)."""
+    lines = ["TRSM_UTC_TIME,ITST_ID,SW_PDSG_STAT_NM,SW_PDSG_RMDR_CS\n"]
+    t = 8 * 3600 + 0.4
+    while t < 10 * 3600:
+        pos = (t - PHASE) % CYCLE
+        lines.append(_row(t, "protected-Movement-Allowed" if pos < GREEN else "stop-And-Remain", 3600.1))
+        t += 1.0
+    _, changes = history.read_changes(io.StringIO("".join(lines)))
+    v = changes[("77", "swPdsg")]
+    assert len(v["start"]) >= 55 and len(v["end"]) >= 55
+    assert all(min((s - PHASE) % CYCLE, CYCLE - (s - PHASE) % CYCLE) <= 0.6 for s in v["start"])
+    (seg,) = history.fit_day(changes)["77|swPdsg"]
+    assert seg["cycle"] == pytest.approx(CYCLE, abs=0.05) and seg["green"] == pytest.approx(GREEN, abs=1.0)
+
+
+def test_status_flips_do_not_replace_known_remain_or_cross_gaps():
+    # 남은 시간을 아는 신호는 그대로, 기록이 끊긴(3초 넘는) 자리는 바뀜으로 치지 않는다
+    _, known = history.read_changes(_history_csv(8 * 3600, 10 * 3600))
+    assert len(known[("77", "swPdsg")]["start"]) >= 55
+    rows = "TRSM_UTC_TIME,ITST_ID,SW_PDSG_STAT_NM,SW_PDSG_RMDR_CS\n" + _row(100, "stop-And-Remain", 3600.1) + \
+        _row(110, "protected-Movement-Allowed", 3600.1) + _row(111, "dark", 3600.1) + _row(112, "stop-And-Remain", 3600.1)
+    _, gap = history.read_changes(io.StringIO(rows))
+    assert ("77", "swPdsg") not in gap

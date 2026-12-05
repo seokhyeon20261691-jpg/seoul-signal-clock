@@ -8,6 +8,9 @@
     한 줄마다 "빨강, n초 남음" → n초 뒤 초록이 켜진다, "초록, n초 남음" → n초 뒤 초록이 꺼진다 (cits.changes와 같은 읽기).
     같은 순간을 가리키는 연속된 줄들을 하나로 묶어(JOIN_SEC 안) 평균한다. 줄이 MIN_SUPPORT보다 적은 묶음은 버린다.
     → 신호마다 그날의 [초록 켜짐 시각들], [초록 꺼짐 시각들] (그날 한국 시각 자정부터 센 초)
+    남은 시간이 "모름"(36001 = 3600.1초)으로 오는 신호도 상태(빨강·초록)는 온다. 그런 신호는 상태가 바뀐 앞뒤 두 줄
+    (FLIP_GAP_SEC 안)의 가운데를 바뀐 순간으로 쓴다. 2026-12-02 하루치에서 남은 시간을 아는 신호로 견주니
+    48만 번 중 96%가 1초 안, 99%가 2초 안이었다(기록 간격 1초). 그날 69개 교차로 140개 신호가 대부분 "모름"이었다(680 숭실대입구역 포함).
 
 2. 시간표 맞추기 (fit_signal)
     서울 신호기는 자정 기준으로 주기를 되풀이한다(경찰청 시간표 검증, README). 그래서 켜짐 시각 s_i는
@@ -48,6 +51,8 @@ SNAP_RMS_SEC = 0.3      # 정수로 두어 rms가 이만큼까지 늘어도 받�
 MAX_SKIP = 3          # 켜짐을 놓친 것으로 볼 수 있는 최대 주기 수 (간격이 주기의 2~3배)
 MIN_CYCLES = 6        # 이보다 짧은 토막은 버린다
 MAX_RMS_SEC = 1.5     # 토막 안 어긋남이 이보다 크면 계산에 쓰지 않는다
+SPAN_PHASE_SEC = 1.5  # span: 이웃 토막의 위상이 이만큼 안이면 같은 시간표로 본다
+FLIP_GAP_SEC = 3.0    # 남은 시간을 모르는 신호: 상태가 바뀐 앞뒤 두 줄이 이만큼 안이면 그 가운데를 바뀐 순간으로 (오차 ≤ 절반)
 
 
 def _signal_name(direction: str, kind: str = "PDSG") -> str:
@@ -98,6 +103,8 @@ def read_changes(lines, kinds=("PDSG",), limit_rows: int | None = None, progress
                 cols.append((_signal_name(d, k), r, s))
     open_groups: dict[tuple, _Group] = {}
     out: dict[tuple, dict] = {}
+    flips: dict[tuple, dict] = {}       # 남은 시간을 모를 때 상태가 바뀐 순간들
+    last: dict[tuple, tuple] = {}       # (교차로, 신호) → (시각, 초록?, 남은 시간 모름?)
     midnight = None
 
     def close(key, group):
@@ -119,19 +126,27 @@ def read_changes(lines, kinds=("PDSG",), limit_rows: int | None = None, progress
         itst = row[i_itst]
         for sig, ir, is_ in cols:
             raw, status = row[ir], row[is_]
-            if not raw or not status:
-                continue
-            try:
-                remain = int(raw) / 10
-            except ValueError:
-                continue
-            if not MIN_REMAIN_SEC <= remain <= MAX_REMAIN_SEC:
+            if not status:
                 continue
             if GREEN_WORD in status:
-                kind = "end"
+                kind, green = "end", True
             elif status == RED_WORD:
-                kind = "start"
+                kind, green = "start", False
             else:
+                last.pop((itst, sig), None)     # 꺼짐(dark)·정리 시간 등: 이어짐을 끊는다
+                continue
+            try:
+                remain = int(raw) / 10 if raw else None
+            except ValueError:
+                remain = None
+            unknown = remain is None or remain > MAX_REMAIN_SEC
+            sk = (itst, sig)
+            p = last.get(sk)
+            if p is not None and p[1] != green and (unknown or p[2]) and 0 < t - p[0] <= FLIP_GAP_SEC:
+                flips.setdefault(sk, {"start": array("d"), "end": array("d")})[
+                    "start" if green else "end"].append((p[0] + t) / 2 - midnight)
+            last[sk] = (t, green, unknown)
+            if remain is None or not MIN_REMAIN_SEC <= remain <= MAX_REMAIN_SEC:
                 continue
             when = t + remain
             key = (itst, sig, kind)
@@ -145,6 +160,10 @@ def read_changes(lines, kinds=("PDSG",), limit_rows: int | None = None, progress
                 open_groups[key] = _Group(when)
     for key, g in open_groups.items():
         close(key, g)
+    for key, v in flips.items():          # 남은 시간으로 잡은 켜짐이 상태로 잡은 것의 절반도 안 되면 상태 쪽을 쓴다
+        have = out.get(key)
+        if have is None or len(have["start"]) * 2 < len(v["start"]):
+            out[key] = v
     for v in out.values():
         for kind in ("start", "end"):
             v[kind] = array("d", sorted(v[kind]))
@@ -478,6 +497,27 @@ class HistoryClock:
 
     def signals(self, itst: str) -> list[str]:
         return sorted(self._signals.get(str(itst), []))
+
+    def span(self, itst: str, signal: str, at) -> tuple[float, float] | None:
+        """그 시각에 쓰는 시간표가 이어지는 동안 (자정부터 센 시작 초, 끝 초). 화면에 "19:30–21:00 시간표"로 보여 줄 때 쓴다.
+        주기가 같고 위상이 SPAN_PHASE_SEC 안인 이웃 토막은 하나로 잇는다(여러 날 합치기가 15분 칸으로 끊어 둔 것). 없으면 None."""
+        from .clock import to_epoch
+        t = to_epoch(at)
+        midnight = kst_midnight(t)
+        schedule = self.schedules.get(day_type(midnight), self.schedules.get("any"))
+        segs = sorted((schedule or {}).get(f"{itst}|{signal}") or [], key=lambda x: x["begin"])
+        second = t - midnight
+        i = next((k for k, x in enumerate(segs) if x["begin"] <= second < x["finish"] and x["rms"] <= self.max_rms), None)
+        if i is None:
+            return None
+        same = lambda x, y: (x["finish"] == y["begin"] and abs(x["cycle"] - y["cycle"]) < 0.5
+                             and abs(_err(x["phase"], y["phase"], x["cycle"])) <= SPAN_PHASE_SEC)
+        lo = hi = i
+        while lo > 0 and same(segs[lo - 1], segs[lo]):
+            lo -= 1
+        while hi + 1 < len(segs) and same(segs[hi], segs[hi + 1]):
+            hi += 1
+        return float(segs[lo]["begin"]), float(segs[hi]["finish"])
 
     def state(self, itst: str, signal: str, at):
         """그 시각의 신호(State). 그 요일 종류·시각대의 토막이 없거나 믿을 수 없으면 None."""

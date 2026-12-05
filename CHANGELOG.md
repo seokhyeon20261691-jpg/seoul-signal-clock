@@ -1,5 +1,9 @@
 # 바뀐 것
 
+## 0.8.0 (2026-12-05)
+- `history.read_changes`: 남은 시간이 "모름"(3600.1초)인 신호는 상태가 바뀐 앞뒤 두 줄(3초 안)의 가운데를 켜짐·꺼짐으로 쓴다. 50일로 다시 만들면 평일 47곳·주말 51곳(680 숭실대입구역 등)이 시간표를 얻는다.
+- `Signals.learn`: 남은 시간 없이 색만 오는 보행 신호를 시간표의 색과 견준다(`COLOR_NEED` 5번 같고 초록 1번 이상 → 맞음, `COLOR_FAIL` 2번 다름 → 틀림). `Check.how`("time" | "color").
+
 ## 0.7.0 (2026-12-04)
 - 이름을 `seoul-signal-clock`에서 `seoul-crosswalk-signal`로 바꿨다. `import seoul_signal_clock`과 `seoul-signal-clock` 명령은 경고와 함께 당분간 그대로 동작한다.
 - README 첫머리에 "신호를 어디서 아느냐 → 쓸 모듈" 지도와 설치 줄을 넣었다. 타입 표시(`py.typed`)를 넣었다.

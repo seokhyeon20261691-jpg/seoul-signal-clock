@@ -21,6 +21,20 @@
     틀린 만큼 밀어서 고쳐 계산           25~37%   → 고치지 않는다 (어긋남이 그때그때 다르다: 감응·시간표 바뀜)
 그래서 FRESH_SEC를 3시간으로 둔다.
 
+남은 시간을 "모름"(3600.1초)으로 주는 교차로(서울 약 70곳, 680 숭실대입구역 등)는 바뀌는 순간이 없어 위처럼 견줄 수 없다.
+그래도 지금 색(빨강·초록)은 온다. 그래서 색으로 견준다 (2026-12-05).
+    받을 때마다 시간표가 말하는 그 순간의 색과 실제 색을 견줘 쌓는다. 시간표로 바뀌는 순간에서 COLOR_MARGIN_SEC 안이면
+    (찍힌 시각의 1초 오차로 갈릴 수 있어) 세지 않는다.
+    FRESH_SEC 안에 쌓인 것이 COLOR_NEED개 이상이고 모두 같으며 그중 초록이 COLOR_NEED_GREEN개 이상이면 맞았다,
+    COLOR_FAIL개 이상 다르면 틀렸다(하나는 찍힌 시각의 오차일 수 있다). 초록을 따로 요구하는 까닭: 빨강이 길어
+    (초록 40초 / 주기 160초) 빨강끼리 맞는 것은 우연이 많다.
+    검증 (2026-12-05, 50일 기록: 앞 평일로 시간표, 빼 둔 평일 6일, 신호 약 4,300번, 받는 간격 1~10분 무작위):
+        맞는 시간표      판단이 난 것 가운데 94%가 "맞았다", 6%가 "틀렸다"
+        밀린 시간표      (시간표가 바뀐 경우를 흉내: 위상을 10초~주기-10초 밀기) 91%가 "틀렸다", 9%가 "맞았다"
+        판단까지 받은 수  가운데 값 4~5번
+    색은 몇 초 어긋남을 가려내지 못한다(바뀌는 순간 확인처럼 ±2초를 보증하지 않는다). 시간표가 통째로 바뀐 것을 잡는 용도다.
+    남은 시간을 모르는 교차로는 실시간을 불러도 색밖에 오지 않으므로, 색으로 맞았으면 부르지 않는 것이 손해가 아니다.
+
 출처의 순서: 최근 확인에서 맞은 출처, 그다음 확인하지 않은 출처 가운데 지난 날 기록(history), 경찰청 시간표(police).
 history는 위 91%, police는 맞춰 본 자리로 몇 시간 뒤를 맞혀 낮에 약 80%였다 (2026-12-03).
 """
@@ -29,12 +43,17 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from .cits import changes
+from .cits import GREEN_WORD, RED_WORD, changes
 from .clock import State, to_epoch
 
 MATCH_SEC = 2.0             # 실시간이 알려 준 바뀌는 순간과 이 안이면 "맞았다"
 FRESH_SEC = 3 * 3600.0      # 확인 결과를 믿는 시간
 SOURCES = ("history", "police")
+COLOR_MARGIN_SEC = 2.0      # 색으로 견줄 때: 시간표로 바뀌는 순간에서 이 안이면 세지 않는다
+COLOR_NEED = 5              # 색으로 견줄 때: 맞았다고 하려면 FRESH_SEC 안에 같은 색이 이만큼
+COLOR_NEED_GREEN = 1        # 그중 초록이 이만큼
+COLOR_FAIL = 2              # 색으로 견줄 때: FRESH_SEC 안에 다른 색이 이만큼이면 틀렸다 (하나는 찍힌 시각의 오차일 수 있다)
+COLOR_KEEP = 12             # 신호마다 기억하는 색 견줌 수
 
 
 @dataclass(frozen=True)
@@ -42,8 +61,9 @@ class Check:
     """한 출처·신호를 실시간으로 견준 결과."""
 
     at: float        # 견준 때 (에포크 초)
-    error: float     # 실시간 − 시간표 (초). 실시간이 늦게 바뀌면 +
+    error: float     # 실시간 − 시간표 (초). 실시간이 늦게 바뀌면 +. 색으로 견줬으면 0
     ok: bool
+    how: str = "time"   # "time"(바뀌는 순간으로) · "color"(남은 시간을 몰라 지금 색으로)
 
 
 class Signals:
@@ -56,6 +76,7 @@ class Signals:
         self.names = {str(k): v for k, v in (names or {}).items()}   # 교차로 번호 → 경찰청 교차로 이름 (police를 쓸 때)
         self.fresh_sec, self.match_sec = fresh_sec, match_sec
         self.checks: dict[tuple[str, str, str], Check] = {}           # (출처, 교차로, 신호) → 마지막 확인
+        self.colors: dict[tuple[str, str, str], list[tuple[float, bool, bool]]] = {}   # → [(때, 같았나, 초록이었나)]
 
     # ------------------------------------------------------------ 계산
     def _raw(self, source: str, itst: str, signal: str, t: float) -> State | None:
@@ -89,6 +110,20 @@ class Signals:
                 return s
         return None
 
+    def explain(self, itst: str, signal: str, at=None) -> dict | None:
+        """state가 그 시각에 쓰는 출처를 화면에 보여 줄 말로. 계산할 수 없으면 None.
+        {"source": "history" | "police", "span": (시작 초, 끝 초) 또는 None (자정부터, history만), "check": Check 또는 None}
+        check는 FRESH_SEC 안의 마지막 확인(맞은 것만 — 틀린 출처는 state가 쓰지 않는다). 없으면 아직 확인 전이다."""
+        t = time.time() if at is None else to_epoch(at)
+        itst = str(itst)
+        s = self.state(itst, signal, t)
+        if s is None:
+            return None
+        source = s.source if s.source in SOURCES else "police"
+        span = self.history.span(itst, signal, t) if source == "history" and self.history is not None else None
+        c = self.last_check(source, itst, signal, t)
+        return {"source": source, "span": span, "check": c if c is not None and c.ok else None}
+
     def signals(self, itst: str) -> list[str]:
         """계산할 수 있는 신호들의 이름."""
         out = set(self.history.signals(itst)) if self.history is not None else set()
@@ -114,7 +149,19 @@ class Signals:
         if row.get("trsmUtcTime") is None:
             return out
         stamped = float(row["trsmUtcTime"]) / 1000
-        for ch in changes(row, pedestrian_only=True):
+        found = changes(row, pedestrian_only=True)
+        timed = {ch.signal for ch in found}
+        for key, status in row.items():   # 남은 시간을 몰라 바뀌는 순간이 없는 보행 신호는 색으로
+            if not key.endswith("PdsgStatNm") or not isinstance(status, str):
+                continue
+            signal = key[: -len("StatNm")]
+            if signal in timed or (GREEN_WORD not in status and status != RED_WORD):
+                continue
+            for source in SOURCES:
+                c = self._color_check(source, itst, signal, stamped, GREEN_WORD in status)
+                if c is not None:
+                    out.append((source, signal, c))
+        for ch in found:
             for source in SOURCES:
                 got = self._predicted(source, itst, ch.signal, stamped, ch.kind)
                 if got is None:
@@ -127,6 +174,29 @@ class Signals:
                 self.checks[(source, itst, ch.signal)] = c
                 out.append((source, ch.signal, c))
         return out
+
+    def _color_check(self, source: str, itst: str, signal: str, t: float, live_green: bool) -> Check | None:
+        """지금 색 하나를 시간표와 견줘 쌓고, 판단이 서면 확인을 남긴다. 판단이 안 서면(아직 적다·경계 근처) None."""
+        s = self._raw(source, itst, signal, t)
+        if s is None or s.remain_sec < COLOR_MARGIN_SEC:
+            return None
+        before = self._raw(source, itst, signal, t - COLOR_MARGIN_SEC)
+        if before is None or before.green != s.green:
+            return None
+        key = (source, itst, signal)
+        kept = [x for x in self.colors.get(key, []) if 0 <= t - x[0] <= self.fresh_sec]
+        kept = (kept + [(t, s.green == live_green, live_green)])[-COLOR_KEEP:]
+        self.colors[key] = kept
+        agree = [x for x in kept if x[1]]
+        miss = len(kept) - len(agree)
+        if miss >= COLOR_FAIL:
+            c = Check(t, 0.0, False, "color")
+        elif miss < COLOR_FAIL and len(agree) >= COLOR_NEED and sum(x[2] for x in agree) >= COLOR_NEED_GREEN:
+            c = Check(t, 0.0, True, "color")
+        else:
+            return None
+        self.checks[key] = c
+        return c
 
     def _predicted(self, source: str, itst: str, signal: str, t: float, kind: str) -> tuple[float, float] | None:
         """시간표로 t 다음에 kind("green_start" | "green_end")가 일어나는 때와 주기. 계산할 수 없으면 None."""
