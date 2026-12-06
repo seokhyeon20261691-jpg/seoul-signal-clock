@@ -20,8 +20,8 @@
 설치:
 
 ```bash
-pip install "seoul-crosswalk-signal @ git+https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal"
-pip install "seoul-crosswalk-signal[mixed] @ git+https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal"   # 걷는 사람·여러 날 접기 (numpy)
+pip install "seoul-crosswalk-signal @ git+https://github.com/seokhyeon20261691-jpg/seoul-signal-clock"
+pip install "seoul-crosswalk-signal[mixed] @ git+https://github.com/seokhyeon20261691-jpg/seoul-signal-clock"   # 걷는 사람·여러 날 접기 (numpy)
 ```
 
 ```python
@@ -191,7 +191,7 @@ python -m seoul_crosswalk_signal taps-fit taps.json fits.json --sigma 1 --min-da
 
 `walkers.calibrate`는 진짜 신호를 아는 곳(C-ITS 교차로 곁 횡단보도)의 start를 지난 날 기록 시간표와 견줍니다. 그래서 반응 시간(가운데 값)과 흔들림(MAD × 1.4826)을 재고, pass가 정말 초록이었던 비율도 냅니다.
 
-`mixed.fit_walks`는 그 값으로 세 가지 기록을 한 우도에 넣습니다. 평일·주말 × 시간대 칸마다 주기·위상·초록 길이를 고릅니다. 결과는 `TapClock`이 그대로 읽습니다. numpy가 필요합니다(`pip install "seoul-crosswalk-signal[mixed] @ git+https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal"`).
+`mixed.fit_walks`는 그 값으로 세 가지 기록을 한 우도에 넣습니다. 평일·주말 × 시간대 칸마다 주기·위상·초록 길이를 고릅니다. 결과는 `TapClock`이 그대로 읽습니다. numpy가 필요합니다(`pip install "seoul-crosswalk-signal[mixed] @ git+https://github.com/seokhyeon20261691-jpg/seoul-signal-clock"`).
 
 ```python
 from seoul_crosswalk_signal import HistoryClock, TapClock, calibrate, fit_walks
@@ -246,14 +246,14 @@ seoul-crosswalk-signal walks-fit walks.json fits.json --reaction 1.5 --sigma 3
 파이썬 3.10 이상이면 됩니다. 표준 라이브러리만 쓰므로 함께 깔리는 패키지는 없습니다(걷는 사람에게서 배우기 `mixed`만 numpy가 필요합니다: `[mixed]`).
 
 ```bash
-pip install git+https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal
+pip install git+https://github.com/seokhyeon20261691-jpg/seoul-signal-clock
 ```
 
 설치하면 `seoul-crosswalk-signal` 명령이 생깁니다(`python -m seoul_crosswalk_signal`과 같습니다. 옛 `seoul-signal-clock` 명령도 남아 있습니다). 고치면서 쓰려면 저장소를 받아 그 안에서 설치합니다.
 
 ```bash
-git clone https://github.com/seokhyeon20261691-jpg/seoul-crosswalk-signal
-cd seoul-crosswalk-signal
+git clone https://github.com/seokhyeon20261691-jpg/seoul-signal-clock
+cd seoul-signal-clock
 pip install -e ".[test]"
 pytest
 ```
